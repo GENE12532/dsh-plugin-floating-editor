@@ -1,0 +1,58 @@
+{
+  "name": "@gene12532/dsh-file-editor",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Floating text/code editor for the DeepSeek Harness Web GUI: workspace file browser, in-place editing, highlights and annotations the agent can read.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "annotations.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "dsh": {
+    "engines": {
+      "dsh": ">=0.2.1-rc.2"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "Gene12532",
+  "homepage": "https://github.com/GENE12532/dsh-plugin-floating-editor#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GENE12532/dsh-plugin-floating-editor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GENE12532/dsh-plugin-floating-editor/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "editor",
+    "annotations",
+    "file-editor"
+  ]
+}

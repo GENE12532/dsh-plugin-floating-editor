@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "File Editor",
+    "description": "Adds a sidebar panel that browses workspace folders and edits their text files in place."
+  }
+}

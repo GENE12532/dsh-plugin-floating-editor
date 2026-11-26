@@ -1,0 +1,3 @@
+- insert:
+    - id: file-editor
+      name: '@gene12532/dsh-file-editor'
