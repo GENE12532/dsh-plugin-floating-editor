@@ -1,28 +1,101 @@
 # dsh-plugin-floating-editor
 
-A floating text/code editor for the **DeepSeek Harness Web GUI**: browse the
-workspace, edit files in place, and leave highlights and annotations that the
-agent can read and act on.
+**中文** | [English](#english)
 
-- A floating editor panel above the conversation — the chat, its right column and
-  the session never unmount, so closing the editor returns you exactly where you were.
-- Workspace folder browser, in-place editing, `Ctrl/Cmd+S`, `Tab` indent, new files.
-- Highlights and annotations with an editable highlight layer: marked passages stay
-  visible while you type.
-- An annotation strip above the composer: list, insert, copy, or drag a note into
-  the composer so the agent receives the exact passage and your note.
-- The model-facing tool **`file_annotations`** (`list` / `add` / `update` /
-  `resolve`) reads the same annotations, with line numbers and anchor state.
+DeepSeek Harness Web GUI 的**浮层文本/代码编辑器**：浏览工作区、就地修改文件，并把勾画与批注留在原文上，供 AI 定点读取和处理。
+
+- 编辑器以**浮层**盖在对话之上：对话、右侧栏、会话本身都不卸载，关闭后回到原样，不会丢状态
+- 工作区目录浏览、就地编辑、`Ctrl/Cmd+S` 保存、`Tab` 缩进、新建文件
+- 勾画与批注：编辑时高亮可见（透明文字 + 底层高亮层），预览模式可点高亮定位
+- 输入框上方「批注」条：列出全部批注，可插入、复制、或直接拖进对话框
+- 面向模型的工具 **`file_annotations`**（`list` / `add` / `update` / `resolve`）读取同一批批注，带行号与锚点状态
+
+## 安装
+
+推荐从 DeepSeek Harness 插件市场安装 **Floating File Editor**。
+
+从 npm 装入某个 profile：
+
+```bash
+plugin_manager install_bundle "@gene12532/dsh-file-editor"
+```
+
+从本地目录安装：
+
+```bash
+plugin_manager install_bundle "/path/to/dsh-plugin-floating-editor"
+```
+
+启用后刷新一次 Web 页面（`F5`）。
+
+## 使用
+
+| 入口 | 位置 |
+|---|---|
+| 输入框「文件编辑」 | 消息输入框左下角 |
+| 侧边栏底部 | 设置按钮旁的文件图标 |
+| 右侧栏 | 文件树头「文件编辑」、文件预览头「编辑此文件」 |
+
+在编辑器里：选工作区 → 打开文件 → 修改 → `Ctrl/Cmd+S` 保存。
+选中文字后点「添加批注」写批注（勾「仅高亮」则不写字只标记）；右侧批注栏可定位、编辑、标记已处理、删除，拖左边缘可调宽度。
+把批注卡片拖进对话框（或用批注条的「插入」），即可把原文与批注一起交给 AI。
+
+关闭：左上角 `←`、`Esc`、或点击浮层外的遮罩。
+
+## AI 侧
+
+`file_annotations` 返回每条批注的：
+
+- 精确引用原文与 1-based 行号区间
+- 批注内容、状态（`open` / `resolved`）、作者（`user` / `ai`）
+- 锚点状态：`exact`（原位）、`moved`（编辑后重新定位）、`lost`（原文已不存在）、`file-missing`、`file-too-large`
+
+典型流程：勾出需要改的句子 → 让 AI 按批注处理 → 它 `list` 后自行读上下文、用文件工具修改，再对每条批注 `resolve` 并写一句结论。
+
+## 数据与安全
+
+- 批注不写进仓库，存放于 `<DSH_HOME>/file-editor/annotations.json`，按文件真实路径索引、原子写入；文件被删除后批注仍可读（标记为 `file-missing`）
+- 所有宿主路由仅限本机回环（socket 地址、`Host` 头、禁止转发头、同源标记），且只允许**已注册工作区目录**内的路径；同时校验最近存在祖先的真实路径，防止符号链接越界
+- 读上限 2 MiB、写上限 8 MiB，含 NUL 字节视为二进制
+- 新建批注锚定**已保存**的文件内容，脏缓冲区会先保存：保证偏移描述的是 AI 真能读到的文本
+
+## 开发
+
+纯 JavaScript，无构建步骤。宿主半边（`index.js`、`annotations.js`）运行在 profile 的 Node 进程；浏览器半边（`client.js`）由 Harness 模块系统加载。
+
+```bash
+node --check index.js
+node --check annotations.js
+node --check client.js
+```
+
+## 许可证
+
+MIT © Gene12532
+
+---
+
+<a id="english"></a>
+
+# dsh-plugin-floating-editor
+
+[中文](#dsh-plugin-floating-editor) | **English**
+
+A **floating text/code editor** for the DeepSeek Harness Web GUI: browse the workspace, edit files in place, and leave highlights and annotations on the text for the agent to read.
+
+- The editor floats above the conversation: the chat, its right column and the session never unmount, so closing it returns you exactly where you were
+- Workspace folder browser, in-place editing, `Ctrl/Cmd+S`, `Tab` indent, new files
+- Highlights and annotations with an editable highlight layer; the preview mode jumps to a passage
+- An annotation strip above the composer: list, insert, copy, or drag a note into the composer
+- The model-facing tool **`file_annotations`** (`list` / `add` / `update` / `resolve`) reads the same annotations, with line numbers and anchor state
 
 ## Install
 
-Marketplace (recommended): install **Floating File Editor** from the DeepSeek
-Harness plugin market.
+Marketplace (recommended): install **Floating File Editor** from the DeepSeek Harness plugin market.
 
 From npm into a profile:
 
 ```bash
-# in the DeepSeek Harness profile that should carry the plugin
 plugin_manager install_bundle "@gene12532/dsh-file-editor"
 ```
 
@@ -32,54 +105,36 @@ From a local checkout:
 plugin_manager install_bundle "/absolute/path/to/dsh-plugin-floating-editor"
 ```
 
-After enabling, reload the Web page once (`F5`).
+Reload the Web page once (`F5`) after enabling.
 
 ## Use
 
 | Entry point | Where |
 |---|---|
-| Composer 「文件编辑」 | left of the message composer |
+| 「文件编辑」 | left of the message composer |
 | Sidebar foot | icon beside Settings |
 | Right Sidebar | 「文件编辑」 in the Files tab, 「编辑此文件」 in a file preview |
 
-Inside the editor: pick a workspace, open a file, edit it, `Ctrl+S` to save.
-Select text and press 「添加批注」 to write a note (or tick 「仅高亮」 to mark the
-passage only). The annotations rail lists the file's notes, jumps to a passage,
-edits, resolves or deletes one; drag its left edge to resize it. Drag a note into
-the composer — or use the annotation strip — to hand the passage to the agent.
+Pick a workspace, open a file, edit it, `Ctrl/Cmd+S`. Select text and press 「添加批注」 to write a note (tick 「仅高亮」 to mark without one). The annotations rail locates, edits, resolves or deletes a note; drag its left edge to resize. Drag a note into the composer — or use the strip's insert action — to hand the passage to the agent.
 
 Close with `←`, `Esc`, or a click on the dimmed background.
 
 ## Agent side
 
-`file_annotations` reports every annotation with:
+`file_annotations` reports, for every annotation: the exact quoted passage and its 1-based line range, the note, its status (`open` / `resolved`), the author (`user` / `ai`), and an anchor state — `exact`, `moved` (relocated after edits), `lost` (the passage no longer occurs), `file-missing`, or `file-too-large`.
 
-- the exact quoted passage and its 1-based line range,
-- your note, its status (`open` / `resolved`) and author (`user` / `ai`),
-- an anchor state: `exact`, `moved` (relocated after edits), `lost` (the passage no
-  longer occurs), `file-missing`, or `file-too-large`.
-
-A typical loop: mark the weak sentences, ask the agent to work through the
-annotations; it calls `list`, reads context with its own file tools, edits, then
-`resolve`s each note with a closing line.
+Typical loop: mark the weak sentences, ask the agent to work through them; it calls `list`, reads context with its own file tools, edits, then `resolve`s each note with a closing line.
 
 ## Data and security
 
-- Annotations live outside the repository, in
-  `<DSH_HOME>/file-editor/annotations.json`, keyed by the file's resolved path and
-  written atomically. Deleting a file leaves its notes readable as `file-missing`.
-- Every Host route is loopback-fenced (socket address, `Host` header, no forwarding
-  header, same-origin markers) and refuses any path outside a registered workspace
-  folder — in its spelled form and through the real path of its nearest existing
-  ancestor. Reads cap at 2 MiB, writes at 8 MiB, NUL bytes are treated as binary.
-- A new annotation anchors to the **saved** file, so adding one on a dirty buffer
-  saves first: the offsets always describe text the agent can actually read.
+- Annotations never enter the repository: they live in `<DSH_HOME>/file-editor/annotations.json`, keyed by resolved path, written atomically. A deleted file leaves its notes readable as `file-missing`
+- Every Host route is loopback-fenced (socket address, `Host` header, no forwarding header, same-origin markers) and refuses any path outside a registered workspace folder — in its spelled form and through the real path of its nearest existing ancestor
+- Reads cap at 2 MiB, writes at 8 MiB; NUL bytes are treated as binary
+- A new annotation anchors to the **saved** file, so a dirty buffer is saved first: offsets always describe text the agent can read
 
 ## Development
 
-Plain JavaScript, no build step. The Host half (`index.js`, `annotations.js`) runs
-under the profile's Node process; the Client half (`client.js`) is a browser bundle
-served by the Harness module system.
+Plain JavaScript, no build step. The Host half (`index.js`, `annotations.js`) runs under the profile's Node process; the Client half (`client.js`) is loaded by the Harness module system.
 
 ```bash
 node --check index.js
