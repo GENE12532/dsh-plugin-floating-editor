@@ -1459,11 +1459,16 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
         try {
           const data = await call(`${API}/read?path=${encodeURIComponent(target)}`)
           if (!alive.current) return
-          const content = typeof data.content === 'string' ? data.content : ''
+          const raw = typeof data.content === 'string' ? data.content : ''
+          // A textarea normalizes CRLF to LF in its value, so the editing buffer
+          // must be LF too — otherwise selection offsets are smaller than the
+          // file's offsets and an annotation lands on an earlier passage.
+          const content = raw.replace(/\r\n/g, '\n')
           setFile({
             path: data.path,
             name: baseName(data.path),
             content,
+            eol: data.eol === 'crlf' || raw.includes('\r\n') ? 'crlf' : 'lf',
             size: typeof data.size === 'number' ? data.size : content.length,
             mtimeMs: typeof data.mtimeMs === 'number' ? data.mtimeMs : Date.now(),
             isNew: false,
@@ -1500,9 +1505,12 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
         setFileBusy(true)
         setNotice(null)
         try {
+          // The buffer is LF (textarea semantics); a CRLF file is written back
+          // with its own line endings so the file is not rewritten wholesale.
+          const payloadText = file.eol === 'crlf' ? draft.replace(/\n/g, '\r\n') : draft
           const data = await call(`${API}/write`, {
             method: 'POST',
-            body: JSON.stringify({ path: file.path, content: draft }),
+            body: JSON.stringify({ path: file.path, content: payloadText }),
           })
           if (!alive.current) return
           const created = file.isNew === true
