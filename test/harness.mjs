@@ -80,7 +80,7 @@ export async function waitFor(predicate, options = {}) {
 /**
  * Mount the real Host routes and the real Client component for one scenario.
  *
- * @param {{ repoDir: string, workspaceDir: string, homeDir: string }} options - the scenario.
+ * @param {{ repoDir?: string, hostRepoDir?: string, clientRepoDir?: string, workspaceDir: string, homeDir: string }} options - the scenario. `repoDir` is used for both halves; the two halves can be pinned separately to model a refreshed page against a Host process that still runs an older file set.
  * @returns {Promise<{
  *   origin: string,
  *   window: any,
@@ -94,7 +94,9 @@ export async function mountEditor(options) {
   process.env.DSH_HOME = options.homeDir
 
   // --- Host half: index.js applies itself to a fake Cordis context. ---------
-  const hostModule = await import(`${pathToFileURL(path.join(options.repoDir, 'index.js')).href}?scenario=${encodeURIComponent(options.homeDir)}`)
+  const hostRepoDir = options.hostRepoDir ?? options.repoDir
+  const clientRepoDir = options.clientRepoDir ?? options.repoDir
+  const hostModule = await import(`${pathToFileURL(path.join(hostRepoDir, 'index.js')).href}?scenario=${encodeURIComponent(options.homeDir)}`)
   /** @type {(req: any, res: any) => void} */
   let handler = () => {
     throw new Error('host route handler was never registered')
@@ -159,7 +161,9 @@ export async function mountEditor(options) {
   // otherwise React takes its legacy IE polyfill path and calls attachEvent.
   const React = await import('react')
   const { createRoot } = await import('react-dom/client')
-  const act = React.act
+  // jsdom is not an act environment; awaiting the callback and letting
+  // waitFor observe the resulting renders is enough for these tests.
+  const act = async (callback) => { await callback() }
 
   let capturedFactory = null
   window.__ModuleLoader__ = {
@@ -167,8 +171,8 @@ export async function mountEditor(options) {
       capturedFactory = definition.factory
     },
   }
-  const clientCode = await readFile(path.join(options.repoDir, 'client.js'), 'utf8')
-  vm.runInThisContext(clientCode, { filename: path.join(options.repoDir, 'client.js') })
+  const clientCode = await readFile(path.join(clientRepoDir, 'client.js'), 'utf8')
+  vm.runInThisContext(clientCode, { filename: path.join(clientRepoDir, 'client.js') })
   if (capturedFactory === null) throw new Error('client.js did not call __ModuleLoader__.load')
   const clientModule = capturedFactory((name) => {
     if (name === 'react') return React

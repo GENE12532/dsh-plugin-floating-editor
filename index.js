@@ -482,6 +482,12 @@ async function handleRequest(ctx, req, res) {
   const url = new URL(req.url === undefined ? '/' : req.url, 'http://localhost')
   const route = url.pathname.slice(API_PREFIX.length)
   switch (route) {
+    case '/version':
+      // The Client probes this once to learn which offsets this Host speaks.
+      // 0.1.0 has no such route, so a refreshed page can detect a Host that
+      // still runs old code and ask for a restart instead of failing later.
+      if (req.method !== 'GET') return sendFailure(res, 405, 'method')
+      return sendJson(res, 200, { ok: true, api: 2, coordinates: 'lf' })
     case '/roots':
       if (req.method !== 'GET') return sendFailure(res, 405, 'method')
       return await handleRoots(ctx, res)

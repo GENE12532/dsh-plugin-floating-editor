@@ -8,10 +8,13 @@
  *
  * The test mounts the real Host routes and the real browser component in
  * jsdom, so the textarea performs the same CRLF -> LF value normalization a
- * real browser does. It runs the scenario twice:
+ * real browser does. It runs the scenario three ways:
  *   - against git revision `checkpoint/pre-annotation-fix^` (the pre-fix code),
- *     where it must FAIL the way the field report describes, and
+ *     where it must reproduce the field report, and
  *   - against the working tree, where it must pass.
+ *   - a refreshed Client against the pre-fix Host still resident in the
+ *     profile's Node process (editing Host files needs a restart, not an F5),
+ *     which is what produced the false "save the file first" error.
  */
 
 import assert from 'node:assert/strict'
@@ -180,6 +183,7 @@ test('annotation anchoring on CRLF files', async (t) => {
     const editor = await mountEditor({ repoDir: REPO_ROOT, workspaceDir: scenario.workspaceDir, homeDir: scenario.homeDir })
     try {
       const textarea = await openFixture(editor, scenario.filePath)
+      assert.equal((await editor.fetchJson('/api/dsh-file-editor/version')).coordinates, 'lf', 'the Host declares the LF contract')
       await selectAndAddNote(editor, textarea)
 
       // While the note composer holds focus, the selected passage stays marked.
@@ -232,6 +236,51 @@ test('annotation anchoring on CRLF files', async (t) => {
       const savedView = afterSave.items[0]
       assert.equal(LF.slice(savedView.start, savedView.end), savedView.quote)
       assert.ok(!savedView.quote.includes('\r'))
+    } finally {
+      await editor.unmount()
+    }
+  })
+
+  await t.test('a refreshed page detects the stale Host with an actionable message', async (subtest) => {
+    const baselineDir = path.join(await mkdtemp(path.join(tmpdir(), 'dsh-fe-skew-')), 'repo')
+    try {
+      await snapshotRevision('checkpoint/pre-annotation-fix^', baselineDir)
+    } catch (error) {
+      subtest.skip('pre-fix checkpoint revision is not available in this checkout')
+      return
+    }
+    const scenario = await makeScenario('dsh-fe-skew-')
+    const editor = await mountEditor({
+      hostRepoDir: baselineDir,
+      clientRepoDir: REPO_ROOT,
+      workspaceDir: scenario.workspaceDir,
+      homeDir: scenario.homeDir,
+    })
+    try {
+      const textarea = await openFixture(editor, scenario.filePath)
+      await editor.act(async () => {
+        textarea.focus()
+        textarea.setSelectionRange(START, END)
+        textarea.dispatchEvent(new editor.window.Event('select', { bubbles: true }))
+        textarea.dispatchEvent(new editor.window.MouseEvent('mouseup', { bubbles: true }))
+      })
+      const addButton = await waitFor(
+        () => [...editor.document.querySelectorAll('.dsh-fe-editorhead .dsh-fe-btn')].find((node) => node.textContent.trim() === '添加批注' && !node.disabled),
+        { label: 'add-annotation button' },
+      )
+      await editor.act(async () => {
+        addButton.dispatchEvent(new editor.window.MouseEvent('click', { bubbles: true }))
+      })
+      const notice = await waitFor(
+        () => editor.document.querySelector('.dsh-fe-notice[data-kind="error"]'),
+        { label: 'stale-Host notice' },
+      )
+      // The message must name the real remedy, not send the person to save a
+      // file that is already saved.
+      assert.match(notice.textContent, /重启 DeepSeek Harness/)
+      assert.equal(editor.document.querySelector('.dsh-fe-composer'), null, 'no composer is opened')
+      const storePath = path.join(scenario.homeDir, 'file-editor', 'annotations.json')
+      await assert.rejects(readFile(storePath, 'utf8'), 'no annotation reached the old Host')
     } finally {
       await editor.unmount()
     }

@@ -85,6 +85,7 @@ window.__ModuleLoader__.load({
       'error.quote-not-found': '选中的内容不在已保存的文件里，请先保存文件再添加批注',
       'error.missing-quote': '请先在正文中选中要批注的文字',
       'error.quote-too-long': '选中的内容太长，请缩小范围',
+      'error.host-stale': '编辑器宿主仍是旧版本，请重启 DeepSeek Harness 后再添加批注（仅刷新页面不会更新宿主）',
       'error.missing-id': '这条批注已不存在',
       'notes.dragHint': '把批注卡片拖到底部对话框，即可把它连同原文发给 AI',
       'btn.editFile': '编辑此文件',
@@ -168,6 +169,7 @@ window.__ModuleLoader__.load({
       'error.quote-not-found': 'The selected passage is not in the saved file; save the file first',
       'error.missing-quote': 'Select a passage in the text first',
       'error.quote-too-long': 'The selected passage is too long; narrow it down',
+      'error.host-stale': 'The editor Host is still the old version; restart DeepSeek Harness before adding annotations (a page refresh does not reload the Host)',
       'error.missing-id': 'That annotation no longer exists',
       'notes.dragHint': 'Drag a note card into the composer to send its passage and note to the agent',
       'btn.editFile': 'Edit this file',
@@ -448,6 +450,37 @@ window.__ModuleLoader__.load({
         throw error
       }
       return body
+    }
+
+    /**
+     * Whether the Host half in memory predates the LF coordinate contract.
+     *
+     * The Host half runs in the profile's Node process and is only loaded when
+     * that process starts (or the plugin reloads), while the Client half is
+     * served fresh on every page refresh. Updating `annotations.js` on disk and
+     * pressing F5 therefore leaves an OLD Host behind. Its `/version` route is
+     * missing; a CRLF file then fails with the misleading "save the file first"
+     * message because that Host slices the raw (CRLF) text with LF offsets.
+     * Detecting it up front lets the panel say what actually has to happen:
+     * restart DeepSeek Harness.
+     * @type {boolean | null}
+     */
+    let hostIsLegacy = null
+
+    /**
+     * Ask the Host which offsets it speaks. A missing `/version` route is the
+     * pre-fix Host, so the answer is cached either way.
+     * @returns {Promise<boolean>} true when the Host still anchors on raw text.
+     */
+    async function hostIsStale() {
+      if (hostIsLegacy !== null) return hostIsLegacy
+      try {
+        const data = await call(`${API}/version`)
+        hostIsLegacy = !(data !== null && typeof data === 'object' && data.coordinates === 'lf')
+      } catch {
+        hostIsLegacy = true
+      }
+      return hostIsLegacy
     }
 
     /** Stylesheet owned by this panel; rendered as an element so unmounting removes it. */
@@ -764,9 +797,10 @@ window.__ModuleLoader__.load({
           // Same LF buffer contract as the floating editor: the textarea
           // normalizes line endings, and annotation offsets are LF offsets.
           const text = raw.replace(/\r\n?/g, '\n')
+          const fileEol = data.eol === 'crlf' || raw.includes('\r\n') ? 'crlf' : 'lf'
           setDraft(text)
           setSaved(text)
-          setEol(data.eol === 'crlf' || raw.includes('\r\n') ? 'crlf' : 'lf')
+          setEol(fileEol)
           setMeta({ size: data.size, mtimeMs: data.mtimeMs })
           void loadNotes()
         } catch (error) {
@@ -782,18 +816,20 @@ window.__ModuleLoader__.load({
       }, [target])
 
       const save = async () => {
-        if (target === null || busy) return
+        if (target === null || busy) return false
         setBusy(true)
         try {
           const payloadText = eol === 'crlf' ? draft.replace(/\n/g, '\r\n') : draft
           const data = await call(`${API}/write`, { method: 'POST', body: JSON.stringify({ path: target, content: payloadText }) })
-          if (!alive.current) return
+          if (!alive.current) return false
           setSaved(draft)
           setMeta({ size: data.size, mtimeMs: data.mtimeMs })
           setMessage(t('notice.saved', { name: baseName(target) }))
           void loadNotes()
+          return true
         } catch (error) {
           if (alive.current) setMessage(messageOf(error))
+          return false
         } finally {
           if (alive.current) setBusy(false)
         }
@@ -808,10 +844,17 @@ window.__ModuleLoader__.load({
         return { start: Math.min(start, end), end: Math.max(start, end) }
       }
 
-      const beginAdd = () => {
+      const beginAdd = async () => {
         const range = readSelection() ?? selection
         if (range === null) {
           setMessage(t('error.missing-quote'))
+          return
+        }
+        // A Host that has not been restarted still reads the raw file; on a
+        // CRLF document that makes every multi-line selection fail later with
+        // a misleading "save the file first" message. Say what really helps.
+        if (eol === 'crlf' && (await hostIsStale())) {
+          setMessage(t('error.host-stale'))
           return
         }
         const quote = draft.slice(range.start, range.end)
@@ -1535,11 +1578,12 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           // are smaller than the file's offsets and an annotation lands on an
           // earlier passage. The original line ending is restored on save.
           const content = raw.replace(/\r\n?/g, '\n')
+          const fileEol = data.eol === 'crlf' || raw.includes('\r\n') ? 'crlf' : 'lf'
           setFile({
             path: data.path,
             name: baseName(data.path),
             content,
-            eol: data.eol === 'crlf' || raw.includes('\r\n') ? 'crlf' : 'lf',
+            eol: fileEol,
             size: typeof data.size === 'number' ? data.size : content.length,
             mtimeMs: typeof data.mtimeMs === 'number' ? data.mtimeMs : Date.now(),
             isNew: false,
@@ -1667,11 +1711,19 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
       }
 
       /** Open the composer for the selected passage. */
-      function beginAdd() {
+      async function beginAdd() {
         if (file === null) return
         const range = readSelection() ?? selection
         if (range === null) {
           setNotice({ kind: 'error', text: t('error.missing-quote') })
+          return
+        }
+        // Only the browser half updated on F5; the Host half needs a restart.
+        // On a CRLF document the old Host would reject the LF quote later with
+        // the misleading "save the file first" message. Explain the real fix
+        // before the person types a note that cannot be saved yet.
+        if (file.eol === 'crlf' && (await hostIsStale())) {
+          setNotice({ kind: 'error', text: t('error.host-stale') })
           return
         }
         const quote = draft.slice(range.start, range.end)

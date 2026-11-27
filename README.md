@@ -28,6 +28,8 @@ plugin_manager install_bundle "/path/to/dsh-plugin-floating-editor"
 
 启用后刷新一次 Web 页面（`F5`）。
 
+> 插件分两半：浏览器半在刷新页面后立即更新；宿主半运行在 profile 的 Node 进程里，只按 `F5` 不会重新加载。只刷新页面就去批注 CRLF 文件时，旧宿主会用 LF 偏移切原始 CRLF 文本，从而误报“选中的内容不在已保存的文件里”。0.1.2 起会探测宿主版本，直接提示**重启 DeepSeek Harness**（重启后宿主侧的修复、旧批注迁移和 `file_annotations` 工具才生效）。LF 文件不受影响，无需重启。
+
 ## 使用
 
 | 入口 | 位置 |
@@ -120,6 +122,14 @@ plugin_manager install_bundle "/absolute/path/to/dsh-plugin-floating-editor"
 ```
 
 Reload the Web page once (`F5`) after enabling.
+
+> The plugin has two halves. The browser half updates on refresh; the Host half
+> runs inside the profile's Node process and is only loaded at startup. Against
+> a stale Host, adding an annotation to a CRLF file would fail with the
+> misleading "save the file first" message (the old Host slices raw text with LF
+> offsets). Since 0.1.2 the Client probes `/version` and tells you to restart
+> DeepSeek Harness — a page refresh cannot reload the Host. LF files keep
+> working without a restart.
 
 ## Use
 

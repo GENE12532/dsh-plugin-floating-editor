@@ -1,6 +1,6 @@
 {
   "name": "@gene12532/dsh-file-editor",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": false,
   "description": "Floating text/code editor for the DeepSeek Harness Web GUI: workspace file browser, in-place editing, highlights and annotations the agent can read.",
   "type": "module",
