@@ -97,6 +97,7 @@ window.__ModuleLoader__.load({
       'btn.back': '返回对话',
       'notes.resize': '拖动调整批注栏宽度',
       'sidebar.failed': '这个文件暂时无法用编辑器打开，已退回只读。',
+      'editor.crashed': '编辑器渲染失败。关闭后可以重试，对话和其他界面不受影响。',
     }
 
     const en = {
@@ -179,6 +180,7 @@ window.__ModuleLoader__.load({
       'btn.back': 'Back to chat',
       'notes.resize': 'Drag to resize the annotations column',
       'sidebar.failed': 'This file could not be opened in the editor; showing it read-only.',
+      'editor.crashed': 'The editor failed to render. Close it and try again; the chat and the rest of the UI are unaffected.',
     }
 
     /** Inline glyph paths shared by the panel's icon buttons (16×16 grid). */
@@ -194,31 +196,42 @@ window.__ModuleLoader__.load({
      * Split a text into plain runs and highlighted marks for one annotation set.
      * Shared by the editable backdrop and the read-only preview, so both draw
      * exactly the same passages.
+     *
+     * A range that overlaps an earlier one is clipped instead of dropped, so
+     * the passage being annotated (`pending`) always keeps a highlight even when
+     * an existing annotation starts inside it.
      * @param {string} text - the buffer text.
      * @param {Array<Record<string, any>>} notes - placed annotations.
      * @param {string | null} activeId - the annotation drawn as active.
      * @param {(id: string) => void} onPick - called when a mark is clicked.
+     * @param {{ start: number, end: number } | null} [pending] - the passage the
+     *   composer is anchored to, drawn as a pending (not yet saved) mark.
      * @returns {Array<string | object>} renderable children.
      */
-    function markedNodes(text, notes, activeId, onPick) {
+    function markedNodes(text, notes, activeId, onPick, pending) {
       const ranges = notes
         .filter((item) => item.end > item.start && (item.anchor === 'exact' || item.anchor === 'moved'))
-        .slice()
-        .sort((left, right) => left.start - right.start)
+        .map((item) => ({ ...item, pending: false }))
+      if (pending !== null && pending !== undefined && pending.end > pending.start) {
+        ranges.push({ id: '__pending__', start: pending.start, end: pending.end, quote: '', note: '', pending: true })
+      }
+      ranges.sort((left, right) => left.start - right.start)
       const nodes = []
       let cursor = 0
       let key = 0
       for (const range of ranges) {
-        if (range.start < cursor || range.start >= text.length) continue
-        if (range.start > cursor) nodes.push(text.slice(cursor, range.start))
+        const start = Math.max(range.start, cursor)
         const end = Math.min(range.end, text.length)
+        if (end <= start) continue
+        if (start > cursor) nodes.push(text.slice(cursor, start))
         nodes.push(h('mark', {
           key: `mark-${key++}`,
-          className: 'dsh-fe-mark',
-          'data-active': activeId === range.id ? 'true' : 'false',
-          title: range.note === '' ? range.quote : `${range.quote}\n\n${range.note}`,
-          onClick: () => onPick(range.id),
-        }, text.slice(range.start, end)))
+          className: range.pending ? 'dsh-fe-mark dsh-fe-mark-pending' : 'dsh-fe-mark',
+          'data-active': !range.pending && activeId === range.id ? 'true' : 'false',
+          'data-pending': range.pending ? 'true' : undefined,
+          title: range.pending ? undefined : range.note === '' ? range.quote : `${range.quote}\n\n${range.note}`,
+          onClick: range.pending ? undefined : () => onPick(range.id),
+        }, text.slice(start, end)))
         cursor = end
       }
       if (cursor < text.length) nodes.push(text.slice(cursor))
@@ -511,6 +524,7 @@ window.__ModuleLoader__.load({
 .dsh-fe-preview { flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; padding: 12px 16px 28px; color: var(--dsw-alias-label-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
 .dsh-fe-mark { border-radius: 2px; background: rgba(31, 111, 235, 0.18); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, transparent); border-bottom: 2px solid var(--dsw-alias-brand-primary); color: inherit; padding: 1px 0; cursor: pointer; }
 .dsh-fe-mark[data-active="true"] { background: rgba(31, 111, 235, 0.36); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 40%, transparent); }
+.dsh-fe-mark-pending { background: rgba(31, 111, 235, 0.3); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, transparent); border-bottom: 2px dashed var(--dsw-alias-brand-primary); cursor: default; }
 .dsh-fe-stack { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .dsh-fe-stack .dsh-fe-backdrop, .dsh-fe-stack .dsh-fe-textarea { position: absolute; top: 0; left: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 12px 16px 28px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12.5px; line-height: 1.7; letter-spacing: 0; tab-size: 2; white-space: pre; }
 .dsh-fe-backdrop { overflow: hidden; color: var(--dsw-alias-label-primary); pointer-events: none; }
@@ -712,6 +726,7 @@ window.__ModuleLoader__.load({
 
       const [draft, setDraft] = React.useState('')
       const [saved, setSaved] = React.useState('')
+      const [eol, setEol] = React.useState('lf')
       const [meta, setMeta] = React.useState(null)
       const [failure, setFailure] = React.useState('')
       const [busy, setBusy] = React.useState(false)
@@ -745,9 +760,13 @@ window.__ModuleLoader__.load({
         try {
           const data = await call(`${API}/read?path=${encodeURIComponent(target)}`)
           if (!alive.current) return
-          const text = typeof data.content === 'string' ? data.content : ''
+          const raw = typeof data.content === 'string' ? data.content : ''
+          // Same LF buffer contract as the floating editor: the textarea
+          // normalizes line endings, and annotation offsets are LF offsets.
+          const text = raw.replace(/\r\n?/g, '\n')
           setDraft(text)
           setSaved(text)
+          setEol(data.eol === 'crlf' || raw.includes('\r\n') ? 'crlf' : 'lf')
           setMeta({ size: data.size, mtimeMs: data.mtimeMs })
           void loadNotes()
         } catch (error) {
@@ -766,7 +785,8 @@ window.__ModuleLoader__.load({
         if (target === null || busy) return
         setBusy(true)
         try {
-          const data = await call(`${API}/write`, { method: 'POST', body: JSON.stringify({ path: target, content: draft }) })
+          const payloadText = eol === 'crlf' ? draft.replace(/\n/g, '\r\n') : draft
+          const data = await call(`${API}/write`, { method: 'POST', body: JSON.stringify({ path: target, content: payloadText }) })
           if (!alive.current) return
           setSaved(draft)
           setMeta({ size: data.size, mtimeMs: data.mtimeMs })
@@ -813,7 +833,9 @@ window.__ModuleLoader__.load({
         }
         setBusy(true)
         try {
-          if (dirty) await save()
+          // The annotation offsets describe the buffer; without the write
+          // landing they would describe text the agent cannot read.
+          if (dirty && !(await save())) return
           await call(`${API}/notes`, {
             method: 'POST',
             body: JSON.stringify({ path: target, start: composer.start, end: composer.end, quote: composer.quote, note: composer.note, kind: 'note' }),
@@ -883,7 +905,7 @@ window.__ModuleLoader__.load({
           fallback === '' ? null : h('pre', { className: 'dsh-sbe-readonly' }, fallback))
       }
 
-      const marked = markedNodes(draft, notes, null, () => {})
+      const marked = markedNodes(draft, notes, null, () => {}, composer === null ? null : { start: composer.start, end: composer.end })
 
       return h('div', { className: 'dsh-sbe' }, styleTag,
         h('div', { className: 'dsh-sbe-bar' },
@@ -970,6 +992,8 @@ window.__ModuleLoader__.load({
 .dsh-sbe-stack { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .dsh-sbe-backdrop, .dsh-sbe-textarea { position: absolute; top: 0; left: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 10px 14px 22px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12.5px; line-height: 1.65; tab-size: 2; white-space: pre; }
 .dsh-sbe-backdrop { overflow: hidden; color: var(--dsw-alias-label-primary); pointer-events: none; }
+.dsh-sbe-mark { border-radius: 2px; background: rgba(31, 111, 235, 0.2); border-bottom: 2px solid var(--dsw-alias-brand-primary); }
+.dsh-sbe-mark-pending { background: rgba(31, 111, 235, 0.32); border-bottom: 2px dashed var(--dsw-alias-brand-primary); }
 .dsh-sbe-textarea { border: 0; outline: none; resize: none; background: transparent; color: transparent; caret-color: var(--dsw-alias-label-primary); overflow: auto; }
 .dsh-sbe-textarea::selection { background: rgba(31, 111, 235, 0.28); }
 .dsh-fe-mark { border-radius: 2px; background: rgba(31, 111, 235, 0.18); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, transparent); border-bottom: 2px solid var(--dsw-alias-brand-primary); color: inherit; }
@@ -1253,6 +1277,48 @@ window.__ModuleLoader__.load({
       notifyOverlay()
     }
 
+    /**
+     * Keeps a rendering failure inside the floating panel: the conversation
+     * beneath stays mounted and usable, and the user can close the broken editor
+     * instead of reloading the whole page. This is the runtime half of the
+     * rollback story — the git checkpoint is the other half.
+     */
+    class EditorBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      render() {
+        if (!this.state.failed) return this.props.children
+        return h('div', {
+          style: {
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            height: '100%',
+            padding: 24,
+            textAlign: 'center',
+            color: 'var(--dsw-alias-label-secondary)',
+            fontSize: 13,
+            lineHeight: 1.6,
+          },
+        },
+        h('span', null, this.props.message),
+        h('button', {
+          type: 'button',
+          className: 'dsh-fe-btn',
+          onClick: this.props.onClose,
+        }, this.props.closeLabel))
+      }
+    }
+
     /** Floating editor above the conversation; Esc or the back control closes it. */
     function FloatingEditor(props) {
       const t = panelTranslate(props)
@@ -1285,7 +1351,11 @@ window.__ModuleLoader__.load({
       },
       h('style', { key: 'dsh-fl-style' }, FLOAT_CSS),
       h('div', { className: 'dsh-fl-panel', role: 'dialog', 'aria-label': t('panel.title') },
-        h(FileEditorPanel, { t, onBack: closeOverlay })))
+        h(EditorBoundary, {
+          message: t('editor.crashed'),
+          closeLabel: t('btn.back'),
+          onClose: closeOverlay,
+        }, h(FileEditorPanel, { t, onBack: closeOverlay }))))
     }
 
     /** Floating panel chrome (self-contained). */
@@ -1460,10 +1530,11 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           const data = await call(`${API}/read?path=${encodeURIComponent(target)}`)
           if (!alive.current) return
           const raw = typeof data.content === 'string' ? data.content : ''
-          // A textarea normalizes CRLF to LF in its value, so the editing buffer
-          // must be LF too — otherwise selection offsets are smaller than the
-          // file's offsets and an annotation lands on an earlier passage.
-          const content = raw.replace(/\r\n/g, '\n')
+          // A textarea normalizes CRLF (and lone CR) to LF in its value, so
+          // the editing buffer must be LF too — otherwise selection offsets
+          // are smaller than the file's offsets and an annotation lands on an
+          // earlier passage. The original line ending is restored on save.
+          const content = raw.replace(/\r\n?/g, '\n')
           setFile({
             path: data.path,
             name: baseName(data.path),
@@ -1640,7 +1711,9 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           return
         }
         if (composer.mode === 'add' && dirty) {
-          await save()
+          // Without the write landing, the offsets would describe a buffer the
+          // agent cannot read; stop instead of anchoring to the old text.
+          if (!(await save())) return
           if (!alive.current) return
         }
         setNotesBusy(true)
@@ -1648,9 +1721,15 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           const payload = composer.mode === 'edit'
             ? { path: file.path, id: composer.id, note: composer.note, kind: composer.kind }
             : { path: file.path, start: composer.start, end: composer.end, quote: composer.quote, note: composer.note, kind: composer.kind }
-          await call(`${API}/notes`, { method: 'POST', body: JSON.stringify(payload) })
+          const data = await call(`${API}/notes`, { method: 'POST', body: JSON.stringify(payload) })
           if (!alive.current) return
           setComposer(null)
+          // The passage is saved now: the live selection is stale, and the new
+          // note becomes the active highlight.
+          setSelection(null)
+          if (data !== null && typeof data === 'object' && data.item !== null && typeof data.item === 'object' && typeof data.item.id === 'string') {
+            setActiveNote(data.item.id)
+          }
           setNotice({ kind: 'ok', text: t('notice.noteSaved') })
           await loadNotes(file.path)
         } catch (error) {
@@ -1928,7 +2007,13 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
         setActiveNote(id)
         setNotesOpen(true)
       }
-      const marked = file === null ? [] : markedNodes(draft, notes, activeNote, focusNote)
+      // While the composer is open the passage it is anchored to stays marked,
+      // even though the editor textarea lost focus (and with it the browser's
+      // native selection highlight).
+      const pendingRange = composer !== null && composer.mode === 'add'
+        ? { start: composer.start, end: composer.end }
+        : null
+      const marked = file === null ? [] : markedNodes(draft, notes, activeNote, focusNote, pendingRange)
 
       const composerCard = composer === null ? null : h('div', { className: 'dsh-fe-composer' },
         h('div', { className: 'dsh-fe-composerhead' }, composer.mode === 'edit' ? t('notes.editing') : t('notes.adding')),

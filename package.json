@@ -1,6 +1,6 @@
 {
   "name": "@gene12532/dsh-file-editor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "Floating text/code editor for the DeepSeek Harness Web GUI: workspace file browser, in-place editing, highlights and annotations the agent can read.",
   "type": "module",
@@ -17,6 +17,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "scripts",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -54,5 +55,14 @@
     "editor",
     "annotations",
     "file-editor"
-  ]
+  ],
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "scripts": {
+    "test": "node --test test/annotation.e2e.test.mjs",
+    "rollback": "node scripts/rollback.mjs"
+  }
 }

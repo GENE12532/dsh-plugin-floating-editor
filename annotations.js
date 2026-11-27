@@ -13,6 +13,13 @@
  * `moved`; a quote that no longer occurs reports `lost` instead of silently
  * pointing at the wrong passage.
  *
+ * Offsets are TEXTAREA OFFSETS: a browser normalizes CRLF (and lone CR) to LF
+ * in a textarea's value, so the editor buffer — and therefore every offset the
+ * Client reports — is LF. The store normalizes every text it reads and every
+ * quote it receives (including records written by older versions, whose quotes
+ * still carry `\r\n`) to that same coordinate system; a CRLF file rewritten by
+ * the editor keeps its own line endings on disk.
+ *
  * @module @local/dsh-file-editor/annotations
  */
 
@@ -35,6 +42,18 @@ const MAX_QUOTE_CHARS = 4000
 
 /** One entry of the durable store. */
 const STORE_VERSION = 1
+
+/**
+ * Normalize text to the coordinate system a browser textarea exposes: CRLF and
+ * lone CR become LF. Every offset in this module is an offset into the
+ * normalized text, which is exactly what the editor's `selectionStart` /
+ * `selectionEnd` report for the same file.
+ * @param {unknown} value - text from disk, the store, or a caller.
+ * @returns {string} LF text, or '' for a non-string.
+ */
+function normalizeText(value) {
+  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : ''
+}
 
 /**
  * A refusal the routes and the tool both turn into a value the caller can act
@@ -162,7 +181,7 @@ async function readText(target) {
   if (!stat.isFile()) return { text: null, exists: false, tooLarge: false, mtimeMs: stat.mtimeMs }
   if (stat.size > MAX_TEXT_BYTES) return { text: null, exists: true, tooLarge: true, mtimeMs: stat.mtimeMs }
   const buffer = await fs.readFile(target)
-  return { text: buffer.toString('utf8'), exists: true, tooLarge: false, mtimeMs: stat.mtimeMs }
+  return { text: normalizeText(buffer.toString('utf8')), exists: true, tooLarge: false, mtimeMs: stat.mtimeMs }
 }
 
 /** Offsets at which each line starts, for line/column reporting. */
@@ -219,7 +238,7 @@ function findQuote(text, quote, occurrence) {
  * @returns {{ start: number, end: number, state: 'exact' | 'moved' | 'lost' }} placement.
  */
 function reanchor(text, item) {
-  const quote = typeof item.quote === 'string' ? item.quote : ''
+  const quote = normalizeText(item.quote)
   const recordedStart = Number.isInteger(item.start) ? item.start : 0
   const recordedEnd = Number.isInteger(item.end) ? item.end : 0
   const clamp = (value) => Math.max(0, Math.min(value, text.length))
@@ -246,8 +265,8 @@ function reanchor(text, item) {
   }
   // Repeated passage: prefer one whose recorded surrounding context still
   // matches, then the one nearest the recorded position.
-  const prefix = typeof item.prefix === 'string' ? item.prefix : ''
-  const suffix = typeof item.suffix === 'string' ? item.suffix : ''
+  const prefix = normalizeText(item.prefix)
+  const suffix = normalizeText(item.suffix)
   let best = candidates[0]
   let bestScore = Number.POSITIVE_INFINITY
   for (const at of candidates) {
@@ -271,7 +290,7 @@ function reanchor(text, item) {
  * @returns {Record<string, unknown>} the view.
  */
 function viewOf(text, exists, tooLarge, item) {
-  const quote = typeof item.quote === 'string' ? item.quote : ''
+  const quote = normalizeText(item.quote)
   let anchor = 'file-missing'
   let start = 0
   let end = 0
@@ -383,7 +402,7 @@ export async function addNote(target, input, meta = {}) {
   if (kind === 'note' && note.trim() === '') {
     throw new NoteError('empty-note', 'a note needs note text; use kind=highlight to mark without one')
   }
-  let quote = typeof input.quote === 'string' ? input.quote : ''
+  let quote = normalizeText(input.quote)
   let start = Number.isInteger(input.start) ? input.start : -1
   let end = Number.isInteger(input.end) ? input.end : -1
   if (quote === '' && text !== '' && start >= 0 && end > start) quote = text.slice(start, end)
@@ -445,7 +464,7 @@ export async function updateNote(target, id, patch) {
     if (typeof patch.note === 'string') item.note = patch.note.slice(0, MAX_NOTE_CHARS)
     if (patch.status === 'open' || patch.status === 'resolved') item.status = patch.status
     if (patch.kind === 'highlight' || patch.kind === 'note') item.kind = patch.kind
-    const nextQuote = typeof patch.quote === 'string' && patch.quote !== '' ? patch.quote.slice(0, MAX_QUOTE_CHARS) : undefined
+    const nextQuote = typeof patch.quote === 'string' && patch.quote !== '' ? normalizeText(patch.quote).slice(0, MAX_QUOTE_CHARS) : undefined
     const nextStart = Number.isInteger(patch.start) ? patch.start : undefined
     const nextEnd = Number.isInteger(patch.end) ? patch.end : undefined
     if (nextQuote !== undefined || nextStart !== undefined || nextEnd !== undefined) {
@@ -506,6 +525,9 @@ export async function reanchorFile(target) {
     if (item === null || typeof item !== 'object') continue
     const placed = reanchor(text, item)
     if (placed.state === 'lost') continue
+    // Migrate records written before offsets were LF: the quote follows the
+    // normalized text so a later read reports `exact` instead of `moved`.
+    item.quote = normalizeText(item.quote)
     item.start = placed.start
     item.end = placed.end
     item.prefix = item.start > 0 ? text.slice(Math.max(0, item.start - CONTEXT_CHARS), item.start) : ''

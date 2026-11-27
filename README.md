@@ -50,6 +50,8 @@ plugin_manager install_bundle "/path/to/dsh-plugin-floating-editor"
 - 批注内容、状态（`open` / `resolved`）、作者（`user` / `ai`）
 - 锚点状态：`exact`（原位）、`moved`（编辑后重新定位）、`lost`（原文已不存在）、`file-missing`、`file-too-large`
 
+偏移统一为**文本框坐标**（LF）：浏览器会把 CRLF / 单独的 CR 归一成 LF，所以编辑器缓冲区与批注偏移都是 LF；落盘时按文件原有行尾写回（CRLF 文件仍是 CRLF）。旧版本写入的、带 `\r\n` 的批注在读取时会自动重新定位并迁移。
+
 典型流程：勾出需要改的句子 → 让 AI 按批注处理 → 它 `list` 后自行读上下文、用文件工具修改，再对每条批注 `resolve` 并写一句结论。
 
 ## 数据与安全
@@ -67,7 +69,19 @@ plugin_manager install_bundle "/path/to/dsh-plugin-floating-editor"
 node --check index.js
 node --check annotations.js
 node --check client.js
+npm test        # 真实 Host 路由 + jsdom 里的真实 React 组件，跑端到端批注回归
 ```
+
+### 回滚
+
+修改批注逻辑前打了一个检查点标签 `checkpoint/pre-annotation-fix`。插件由 profile 以 `link:` 方式加载，所以回滚只需还原文件并刷新页面（`F5`），无需重装或重启：
+
+```bash
+node scripts/rollback.mjs            # 只打印将要还原的文件
+node scripts/rollback.mjs --yes      # 还原 index.js / annotations.js / client.js / package.json
+```
+
+回滚不会改动 `<DSH_HOME>/file-editor/annotations.json`，已有批注仍可读。除标签之外，浮层外面还包了一层错误边界：即使渲染失败，也只把编辑器换成一行提示和「返回对话」，对话与其他界面不受影响。
 
 ## 许可证
 
@@ -123,6 +137,8 @@ Close with `←`, `Esc`, or a click on the dimmed background.
 
 `file_annotations` reports, for every annotation: the exact quoted passage and its 1-based line range, the note, its status (`open` / `resolved`), the author (`user` / `ai`), and an anchor state — `exact`, `moved` (relocated after edits), `lost` (the passage no longer occurs), `file-missing`, or `file-too-large`.
 
+Offsets are **textarea coordinates** (LF): a browser normalizes CRLF and lone CR to LF in a textarea value, so both the editor buffer and every annotation offset are LF; a save restores the file's own line endings (a CRLF file stays CRLF). Annotations written by older versions, whose quotes still contain `\r\n`, are re-anchored and migrated on read.
+
 Typical loop: mark the weak sentences, ask the agent to work through them; it calls `list`, reads context with its own file tools, edits, then `resolve`s each note with a closing line.
 
 ## Data and security
@@ -140,7 +156,19 @@ Plain JavaScript, no build step. The Host half (`index.js`, `annotations.js`) ru
 node --check index.js
 node --check annotations.js
 node --check client.js
+npm test        # real Host routes + the real React component in jsdom: end-to-end annotation regression
 ```
+
+### Rollback
+
+A checkpoint tag, `checkpoint/pre-annotation-fix`, was created before the annotation work. The profile loads this directory through a `link:` dependency, so rolling back is just restoring the files and refreshing the page (`F5`) — no reinstall and no restart:
+
+```bash
+node scripts/rollback.mjs            # print the files that would be restored
+node scripts/rollback.mjs --yes      # restore index.js / annotations.js / client.js / package.json
+```
+
+A rollback never touches `<DSH_HOME>/file-editor/annotations.json`, so existing notes stay readable. Beyond the tag, the floating panel is wrapped in an error boundary: even a render failure only replaces the editor with one line of copy and a 「Back to chat」 control, leaving the conversation and the rest of the UI intact.
 
 ## License
 
