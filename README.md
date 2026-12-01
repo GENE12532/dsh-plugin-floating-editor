@@ -7,7 +7,8 @@ DeepSeek Harness Web GUI 的**浮层文本/代码编辑器**：浏览工作区�
 - 编辑器以**浮层**盖在对话之上：对话、右侧栏、会话本身都不卸载，关闭后回到原样，不会丢状态
 - 工作区目录浏览、就地编辑、`Ctrl/Cmd+S` 保存、`Tab` 缩进、新建文件
 - 勾画与批注：编辑时高亮可见（透明文字 + 底层高亮层），预览模式可点高亮定位
-- 输入框上方「批注」条：列出全部批注，可插入、复制、或直接拖进对话框
+- 输入框「批注」按钮（原「文件编辑」按钮的位置）：弹出全部批注；「插入卡片」只把一张隐藏描述文件加入输入框，不插入被批注正文
+- 输入框左侧竖排「文件编辑」书签：浅蓝底、蓝色条纹边、右侧内凹弧，点击打开浮层编辑器
 - 面向模型的工具 **`file_annotations`**（`list` / `add` / `update` / `resolve`）读取同一批批注，带行号与锚点状态
 
 ## 安装
@@ -34,13 +35,14 @@ plugin_manager install_bundle "/path/to/dsh-plugin-floating-editor"
 
 | 入口 | 位置 |
 |---|---|
-| 输入框「文件编辑」 | 消息输入框左下角 |
+| 输入框「批注」 | 消息输入框工具栏左侧（原「文件编辑」位置） |
+| 文件编辑器 | 输入框左缘的竖排书签「文件编辑」 |
 | 侧边栏底部 | 设置按钮旁的文件图标 |
 | 右侧栏 | 文件树头「文件编辑」、文件预览头「编辑此文件」 |
 
 在编辑器里：选工作区 → 打开文件 → 修改 → `Ctrl/Cmd+S` 保存。
 选中文字后点「添加批注」写批注（勾「仅高亮」则不写字只标记）；右侧批注栏可定位、编辑、标记已处理、删除，拖左边缘可调宽度。
-把批注卡片拖进对话框（或用批注条的「插入」），即可把原文与批注一起交给 AI。
+点输入框的「批注」按钮，在弹出列表里点「插入卡片」：输入框只出现一张卡片，不出现原文；卡片对应的隐藏描述文件带有文件路径、起止行/列、开头/结尾各 10 字和批注内容，发送后 AI 按描述文件读取原文。
 
 关闭：左上角 `←`、`Esc`、或点击浮层外的遮罩。
 
@@ -76,14 +78,15 @@ npm test        # 真实 Host 路由 + jsdom 里的真实 React 组件，跑端�
 
 ### 回滚
 
-修改批注逻辑前打了一个检查点标签 `checkpoint/pre-annotation-fix`。插件由 profile 以 `link:` 方式加载，所以回滚只需还原文件并刷新页面（`F5`），无需重装或重启：
+这次 UI 调整前打了检查点标签 `checkpoint/pre-ui-polish`；更早的 `checkpoint/pre-annotation-fix` 仍保留。插件由 profile 以 `link:` 方式加载，所以回滚只需还原文件并刷新页面（`F5`），无需重装；本次只改浏览器半，正常更新也不需要重启 Host：
 
 ```bash
-node scripts/rollback.mjs            # 只打印将要还原的文件
+node scripts/rollback.mjs            # 默认还原 checkpoint/pre-ui-polish，只打印计划
 node scripts/rollback.mjs --yes      # 还原 index.js / annotations.js / client.js / package.json
+node scripts/rollback.mjs --tag checkpoint/pre-annotation-fix --yes  # 回到更早的修复前状态
 ```
 
-回滚不会改动 `<DSH_HOME>/file-editor/annotations.json`，已有批注仍可读。除标签之外，浮层外面还包了一层错误边界：即使渲染失败，也只把编辑器换成一行提示和「返回对话」，对话与其他界面不受影响。
+回滚不会改动 `<DSH_HOME>/file-editor/annotations.json`，已有批注仍可读。浮层和两个输入框入口都包了错误边界：即使渲染失败，也只影响出错的入口，不会让输入框或对话崩溃。
 
 ## 许可证
 
@@ -102,7 +105,8 @@ A **floating text/code editor** for the DeepSeek Harness Web GUI: browse the wor
 - The editor floats above the conversation: the chat, its right column and the session never unmount, so closing it returns you exactly where you were
 - Workspace folder browser, in-place editing, `Ctrl/Cmd+S`, `Tab` indent, new files
 - Highlights and annotations with an editable highlight layer; the preview mode jumps to a passage
-- An annotation strip above the composer: list, insert, copy, or drag a note into the composer
+- Composer 「Annotations」 button (the former file-editor seat): the list opens as a popover; 「Insert card」 adds only a hidden descriptor file to the composer, never the quoted passage
+- Vertical 「File Editor」 bookmark on the composer's left edge: light blue fill, blue striped border, concave right edge, opens the floating editor
 - The model-facing tool **`file_annotations`** (`list` / `add` / `update` / `resolve`) reads the same annotations, with line numbers and anchor state
 
 ## Install
@@ -135,11 +139,12 @@ Reload the Web page once (`F5`) after enabling.
 
 | Entry point | Where |
 |---|---|
-| 「文件编辑」 | left of the message composer |
+| Composer 「Annotations」 | left of the message composer toolbar (the former file-editor seat) |
+| File editor | vertical 「File Editor」 bookmark on the composer's left edge |
 | Sidebar foot | icon beside Settings |
 | Right Sidebar | 「文件编辑」 in the Files tab, 「编辑此文件」 in a file preview |
 
-Pick a workspace, open a file, edit it, `Ctrl/Cmd+S`. Select text and press 「添加批注」 to write a note (tick 「仅高亮」 to mark without one). The annotations rail locates, edits, resolves or deletes a note; drag its left edge to resize. Drag a note into the composer — or use the strip's insert action — to hand the passage to the agent.
+Pick a workspace, open a file, edit it, `Ctrl/Cmd+S`. Select text and press 「添加批注」 to write a note (tick 「仅高亮」 to mark without one). The annotations rail locates, edits, resolves or deletes a note; drag its left edge to resize. Open the composer's 「Annotations」 popover and press 「Insert card」: the composer shows one card, not the quoted text. The hidden descriptor carries the path, start/end line and column, ten characters of head and tail, and the note; the agent reads the original file from that descriptor.
 
 Close with `←`, `Esc`, or a click on the dimmed background.
 
@@ -171,14 +176,15 @@ npm test        # real Host routes + the real React component in jsdom: end-to-e
 
 ### Rollback
 
-A checkpoint tag, `checkpoint/pre-annotation-fix`, was created before the annotation work. The profile loads this directory through a `link:` dependency, so rolling back is just restoring the files and refreshing the page (`F5`) — no reinstall and no restart:
+A checkpoint tag, `checkpoint/pre-ui-polish`, was created before this composer UI work; the older `checkpoint/pre-annotation-fix` remains available. The profile loads this directory through a `link:` dependency, so rolling back is just restoring the files and refreshing the page (`F5`) — no reinstall. This change is Client-only, so a normal update does not need a Host restart:
 
 ```bash
-node scripts/rollback.mjs            # print the files that would be restored
+node scripts/rollback.mjs            # print the plan (defaults to checkpoint/pre-ui-polish)
 node scripts/rollback.mjs --yes      # restore index.js / annotations.js / client.js / package.json
+node scripts/rollback.mjs --tag checkpoint/pre-annotation-fix --yes  # older pre-fix state
 ```
 
-A rollback never touches `<DSH_HOME>/file-editor/annotations.json`, so existing notes stay readable. Beyond the tag, the floating panel is wrapped in an error boundary: even a render failure only replaces the editor with one line of copy and a 「Back to chat」 control, leaving the conversation and the rest of the UI intact.
+A rollback never touches `<DSH_HOME>/file-editor/annotations.json`, so existing notes stay readable. The floating panel and the two composer entries are wrapped in error boundaries: a render failure only removes the failing entry, leaving the composer and conversation usable.
 
 ## License
 

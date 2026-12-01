@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.0
+
+- Move the annotation entry into the composer tool row, in the seat the file
+  editor used to occupy. The list is now a popover instead of a permanent strip
+  above the composer; each row shows the file, line/column range and note, and
+  opens the file or inserts a card.
+- Move the file-editor entry to the composer's left edge as a vertical
+  bookmark: light blue fill, blue striped border, concave right edge, vertical
+  「文件编辑」 label. It opens the same floating editor.
+- Insert annotations as cards instead of text. A card is a small Markdown
+  descriptor added through DSH's native draft-attachment rail; it carries the
+  path, 1-based start/end line and column, ten characters of head and tail, and
+  the note, but never the full quote. The composer only shows a generic
+  `批注卡-XXXX.md` attachment name, so the path and range stay behind the card,
+  and sends the descriptor path to the model. If draft attachments are
+  unavailable, the descriptor is copied to the clipboard instead of inserting
+  the passage.
+- Keep both composer entries inside error boundaries, so one failed entry does
+  not take down the input bar.
+- Add UI regression tests for the descriptor, card insertion (no `insertText`),
+  and the vertical tab (8 tests total).
+
 ## 0.1.2
 
 - Replace the misleading "the selected passage is not in the saved file; save

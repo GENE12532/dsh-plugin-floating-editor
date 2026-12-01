@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <pattern id="stripes" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#dbeafe"/>
+      <rect width="3" height="6" fill="#2563eb"/>
+    </pattern>
+    <pattern id="stripeBorder" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="5" height="5" fill="#93c5fd"/>
+      <rect width="2.2" height="5" fill="#1d4ed8"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+    <style>
+      .title { font-size: 26px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 13px; fill: #64748b; }
+      .section { font-size: 14px; font-weight: 700; fill: #1e3a8a; letter-spacing: .5px; }
+      .body { font-size: 12.5px; fill: #334155; }
+      .small { font-size: 11px; fill: #64748b; }
+      .tiny { font-size: 10px; fill: #94a3b8; }
+      .cardtitle { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .num { font-size: 13px; font-weight: 700; fill: #ffffff; }
+      .pill { font-size: 11px; font-weight: 600; fill: #1d4ed8; }
+      .code { font-family: Consolas, Cascadia Code, monospace; font-size: 10.5px; fill: #1e40af; }
+      .wtitle { font-size: 12px; font-weight: 600; fill: #334155; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="900" fill="#f8fafc"/>
+  <rect x="0" y="0" width="1280" height="86" fill="#ffffff"/>
+  <rect x="0" y="85" width="1280" height="1" fill="#e2e8f0"/>
+  <text x="42" y="40" class="title">dsh-file-editor · 三项 UI 调整实施概览</text>
+  <text x="42" y="64" class="subtitle">先备份（git tag checkpoint/pre-ui-polish），再改界面与批注插入；本图为方案示意，代码尚未改动。</text>
+  <rect x="1108" y="24" width="128" height="30" rx="15" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="1172" y="44" text-anchor="middle" class="pill">待批准</text>
+
+  <!-- Left wireframe -->
+  <text x="42" y="118" class="section">目标布局</text>
+  <rect x="40" y="132" width="790" height="584" rx="16" fill="#ffffff" stroke="#e2e8f0" filter="url(#soft)"/>
+  <text x="60" y="158" class="small">对话框区域（示意，比例非最终）</text>
+
+  <!-- fake conversation -->
+  <rect x="60" y="174" width="750" height="238" rx="12" fill="#f8fafc" stroke="#eef2f7"/>
+  <rect x="82" y="192" width="310" height="10" rx="5" fill="#e2e8f0"/>
+  <rect x="82" y="214" width="520" height="10" rx="5" fill="#eef2f7"/>
+  <rect x="82" y="236" width="470" height="10" rx="5" fill="#eef2f7"/>
+  <rect x="82" y="276" width="240" height="10" rx="5" fill="#e2e8f0"/>
+  <rect x="82" y="298" width="430" height="10" rx="5" fill="#eef2f7"/>
+  <text x="742" y="404" text-anchor="end" class="tiny">对话内容</text>
+
+  <!-- annotation popover -->
+  <g filter="url(#shadow)">
+    <rect x="92" y="274" width="404" height="176" rx="12" fill="#ffffff" stroke="#dbeafe"/>
+  </g>
+  <rect x="92" y="274" width="404" height="38" rx="12" fill="#eff6ff"/>
+  <rect x="92" y="300" width="404" height="12" fill="#eff6ff"/>
+  <text x="108" y="298" class="cardtitle">批注</text>
+  <rect x="146" y="284" width="24" height="18" rx="9" fill="#dbeafe"/>
+  <text x="158" y="297" text-anchor="middle" class="pill">3</text>
+  <text x="478" y="298" text-anchor="end" class="tiny">点击“批注”按钮弹出</text>
+
+  <g>
+    <rect x="104" y="322" width="380" height="36" rx="8" fill="#f8fafc"/>
+    <rect x="114" y="331" width="18" height="18" rx="4" fill="#dbeafe"/>
+    <text x="140" y="344" class="wtitle">报告.md</text>
+    <text x="206" y="344" class="small">第 40–41 行</text>
+    <rect x="408" y="329" width="64" height="22" rx="11" fill="#2563eb"/>
+    <text x="440" y="344" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="600">插入卡片</text>
+
+    <rect x="104" y="364" width="380" height="36" rx="8" fill="#ffffff"/>
+    <rect x="114" y="373" width="18" height="18" rx="4" fill="#dbeafe"/>
+    <text x="140" y="386" class="wtitle">设计稿.md</text>
+    <text x="212" y="386" class="small">第 12–14 行</text>
+    <rect x="408" y="371" width="64" height="22" rx="11" fill="#dbeafe"/>
+    <text x="440" y="386" text-anchor="middle" class="pill">插入卡片</text>
+
+    <rect x="104" y="406" width="380" height="36" rx="8" fill="#f8fafc"/>
+    <rect x="114" y="415" width="18" height="18" rx="4" fill="#dbeafe"/>
+    <text x="140" y="428" class="wtitle">notes.txt</text>
+    <text x="208" y="428" class="small">第 8 行</text>
+    <rect x="408" y="413" width="64" height="22" rx="11" fill="#dbeafe"/>
+    <text x="440" y="428" text-anchor="middle" class="pill">插入卡片</text>
+  </g>
+  <path d="M292 450 L292 462 L280 452 Z" fill="#ffffff" stroke="#dbeafe" stroke-width="1"/>
+  <text x="512" y="348" class="small">批注列表从常驻条改为弹出层</text>
+  <text x="512" y="366" class="small">点整行可定位到编辑器</text>
+  <line x1="500" y1="332" x2="490" y2="332" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow)" opacity="0.65"/>
+
+  <!-- composer card -->
+  <rect x="68" y="468" width="734" height="168" rx="18" fill="#ffffff" stroke="#cbd5e1" filter="url(#soft)"/>
+  <rect x="68" y="468" width="734" height="168" rx="18" fill="none" stroke="#e2e8f0"/>
+
+  <!-- attachment card -->
+  <rect x="88" y="486" width="382" height="42" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="98" y="495" width="24" height="24" rx="5" fill="#dbeafe"/>
+  <path d="M103 499h9l4 4v11h-13z" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M112 499v4h4" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="132" y="512" class="wtitle">批注卡-7f3a.md</text>
+  <text x="438" y="512" class="tiny">12 B</text>
+  <path d="M452 502l8 8M460 502l-8 8" stroke="#94a3b8" stroke-width="1.4" stroke-linecap="round"/>
+  <text x="88" y="546" class="tiny">原生附件卡：只在输入框上方显示卡片，不展开正文</text>
+
+  <text x="88" y="586" class="small">输入消息…</text>
+  <circle cx="748" cy="580" r="21" fill="#2563eb"/>
+  <path d="M740 580h16M748 572v16" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- toolbar -->
+  <rect x="88" y="606" width="84" height="30" rx="15" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="98" y="614" width="14" height="14" rx="3" fill="none" stroke="#2563eb" stroke-width="1.4"/>
+  <path d="M101 618h8M101 621h6" stroke="#2563eb" stroke-width="1.4" stroke-linecap="round"/>
+  <text x="118" y="625" class="pill">批注 3</text>
+  <circle cx="196" cy="621" r="12" fill="#f1f5f9"/>
+  <circle cx="230" cy="621" r="12" fill="#f1f5f9"/>
+  <rect x="618" y="612" width="120" height="18" rx="9" fill="#f1f5f9"/>
+  <text x="678" y="625" text-anchor="middle" class="tiny">模型 / 发送设置</text>
+
+  <!-- vertical tab -->
+  <g filter="url(#shadow)">
+    <path d="M40 442 H66 Q54 532 66 622 H40 Z" fill="#e8f1ff" stroke="url(#stripeBorder)" stroke-width="2.5"/>
+  </g>
+  <text x="50" y="452" text-anchor="middle" style="writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 1px" font-size="10" font-weight="700" fill="#1d4ed8">文件编辑</text>
+  <path d="M46 606 l4 4 l-4 4" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="76" y="650" class="small">竖排书签，贴住对话框左缘</text>
+  <text x="76" y="668" class="tiny">右侧内凹弧 / 蓝色条纹边 / 浅蓝底</text>
+
+  <!-- callout numbers on wireframe -->
+  <circle cx="104" cy="274" r="13" fill="#2563eb"/>
+  <text x="104" y="279" text-anchor="middle" class="num">1</text>
+  <circle cx="42" cy="442" r="13" fill="#2563eb"/>
+  <text x="42" y="447" text-anchor="middle" class="num">2</text>
+  <circle cx="88" cy="486" r="13" fill="#2563eb"/>
+  <text x="88" y="491" text-anchor="middle" class="num">3</text>
+
+  <!-- Right cards -->
+  <text x="872" y="118" class="section">三项改动</text>
+
+  <!-- card 1 -->
+  <rect x="862" y="132" width="378" height="164" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#soft)"/>
+  <circle cx="886" cy="158" r="13" fill="#2563eb"/><text x="886" y="163" text-anchor="middle" class="num">1</text>
+  <text x="910" y="163" class="cardtitle">入口互换</text>
+  <text x="886" y="190" class="body">批注 → <tspan class="code">conversation.input.left</tspan></text>
+  <text x="886" y="208" class="small">占据原“文件编辑”按钮位，点击弹批注面板。</text>
+  <text x="886" y="232" class="body">文件编辑 → <tspan class="code">conversation.input.dock</tspan></text>
+  <text x="886" y="250" class="small">占据原批注条位置，改为左侧竖排书签。</text>
+  <text x="886" y="276" class="tiny">常驻批注条移除；面板打开时仍可插入卡片。</text>
+
+  <!-- card 2 -->
+  <rect x="862" y="312" width="378" height="190" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#soft)"/>
+  <circle cx="886" cy="338" r="13" fill="#2563eb"/><text x="886" y="343" text-anchor="middle" class="num">2</text>
+  <text x="910" y="343" class="cardtitle">文件编辑竖排书签</text>
+  <text x="886" y="370" class="body">竖排矩形，右侧向内微微凹陷的弧。</text>
+  <text x="886" y="390" class="small">SVG path 描边保证凹弧上的边框连续；</text>
+  <text x="886" y="407" class="small">蓝色条纹边 + 浅蓝底 + 蓝色竖排文字。</text>
+  <text x="886" y="431" class="body">尺寸 40 × 150 px</text>
+  <text x="886" y="449" class="small">悬停加深，点击打开编辑器浮层。</text>
+  <text x="886" y="473" class="tiny">文字“文件编辑”竖排，字距 1px。</text>
+  <text x="886" y="491" class="tiny">复核：文字右缘 28px，凹弧最窄 34px，留 6px。</text>
+
+  <!-- mini tab preview -->
+  <path d="M1160 360 H1180 Q1172 400 1180 440 H1160 Z" fill="#e8f1ff" stroke="url(#stripeBorder)" stroke-width="2"/>
+  <text x="1168" y="370" text-anchor="middle" style="writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 1px" font-size="9" font-weight="700" fill="#1d4ed8">文件编辑</text>
+
+  <!-- card 3 -->
+  <rect x="862" y="522" width="378" height="266" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#soft)"/>
+  <circle cx="886" cy="548" r="13" fill="#2563eb"/><text x="886" y="553" text-anchor="middle" class="num">3</text>
+  <text x="910" y="553" class="cardtitle">批注卡：不插入正文</text>
+  <text x="886" y="580" class="body">“插入卡片” → 生成一个描述文件，</text>
+  <text x="886" y="598" class="body">作为原生附件卡进入输入框。</text>
+  <text x="886" y="622" class="small">卡片只显示通用名「批注卡-XXXX.md」，</text>
+  <text x="886" y="640" class="small">路径、行号、首尾片段与批注内容都藏在背后。</text>
+  <text x="886" y="664" class="body">描述文件字段：</text>
+  <text x="886" y="682" class="code">path / start.line:column / end.line:column</text>
+  <text x="886" y="698" class="code">head / tail / note / annotationId</text>
+  <text x="886" y="722" class="small">发送后模型拿到附件路径，自行读取；</text>
+  <text x="886" y="740" class="small">不在对话框里重复整段被批注文字。</text>
+  <text x="886" y="766" class="tiny">取舍：官方 attachments 槽是 single，无法并存自绘卡片；</text>
+  <text x="886" y="780" class="tiny">因此复用原生文件卡，避免替换官方附件栏。</text>
+
+  <!-- bottom strip -->
+  <rect x="40" y="736" width="790" height="128" rx="14" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="60" y="762" class="section">实施顺序与回滚</text>
+  <g>
+    <rect x="60" y="776" width="130" height="30" rx="8" fill="#eff6ff"/>
+    <text x="125" y="795" text-anchor="middle" class="pill">① git tag 备份</text>
+    <rect x="198" y="776" width="130" height="30" rx="8" fill="#eff6ff"/>
+    <text x="263" y="795" text-anchor="middle" class="pill">② 改入口与样式</text>
+    <rect x="336" y="776" width="130" height="30" rx="8" fill="#eff6ff"/>
+    <text x="401" y="795" text-anchor="middle" class="pill">③ 批注卡元数据</text>
+    <rect x="474" y="776" width="130" height="30" rx="8" fill="#eff6ff"/>
+    <text x="539" y="795" text-anchor="middle" class="pill">④ 补测试 / 验收</text>
+    <rect x="612" y="776" width="198" height="30" rx="8" fill="#dbeafe"/>
+    <text x="711" y="795" text-anchor="middle" class="pill">⑤ 刷新页面（仅 Client）</text>
+  </g>
+  <text x="60" y="830" class="small">回滚：</text>
+  <text x="100" y="830" class="code">node scripts/rollback.mjs --tag checkpoint/pre-ui-polish --yes</text>
+  <text x="60" y="850" class="tiny">测试：npm test（8 项）；node --check；浏览器手测入口、卡片与书签。</text>
+
+  <!-- hidden descriptor panel -->
+  <g filter="url(#soft)">
+    <rect x="862" y="806" width="378" height="58" rx="10" fill="#0f172a"/>
+  </g>
+  <text x="878" y="826" class="code" fill="#93c5fd">kind: dsh-annotation</text>
+  <text x="878" y="842" class="code" fill="#dbeafe">start: {line: 40, column: 1}  end: {line: 41, column: 12}</text>
+  <text x="878" y="858" class="code" fill="#dbeafe">head: "…"  tail: "…"  note: "…"</text>
+</svg>

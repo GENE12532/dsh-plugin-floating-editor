@@ -87,6 +87,10 @@ export async function waitFor(predicate, options = {}) {
  *   document: any,
  *   act: typeof act,
  *   fetchJson: (route: string, init?: RequestInit) => Promise<any>,
+ *   registrations: Map<string, Array<{ definition: any, component: any }>>,
+ *   React: any,
+ *   clientModule: any,
+ *   mountSlot: (name: string, id: string, overrides?: Record<string, any>) => Promise<{ container: any, unmount: () => Promise<void> }>,
  *   unmount: () => Promise<void>,
  * }>} the mounted editor.
  */
@@ -179,7 +183,7 @@ export async function mountEditor(options) {
     throw new Error(`unexpected injected module: ${name}`)
   })
 
-  /** @type {Map<string, { definition: any, component: any }>} */
+  /** @type {Map<string, Array<{ definition: any, component: any }>>} */
   const registrations = new Map()
   clientModule.apply({
     effect(fn) {
@@ -187,6 +191,9 @@ export async function mountEditor(options) {
       return () => {
         if (typeof dispose === 'function') dispose()
       }
+    },
+    get() {
+      return undefined
     },
     locale: {
       register() {},
@@ -202,22 +209,32 @@ export async function mountEditor(options) {
         callback()
       },
       register(definition, component) {
-        registrations.set(definition.name, { definition, component })
+        const entries = registrations.get(definition.name) ?? []
+        entries.push({ definition, component })
+        registrations.set(definition.name, entries)
       },
     },
   })
 
-  const overlay = registrations.get('shell.overlay')
+  /** @param {string} name - slot name. @param {string} id - registration id. */
+  const findExact = (name, id) => (registrations.get(name) ?? []).find((entry) => entry.definition.id === id)
+  /** @param {string} name - slot name. @param {string} id - registration id. */
+  const findSlot = (name, id) => findExact(name, id) ?? (registrations.get(name) ?? [])[0]
+
+  const overlay = findSlot('shell.overlay', 'file-editor-overlay')
   if (overlay === undefined) throw new Error('shell.overlay was not registered')
-  const launcher = registrations.get('conversation.input.left')
+  const launcher = findSlot('conversation.input.left', 'file-editor-annotations') ?? findSlot('conversation.input.left', 'file-editor-launcher')
   if (launcher === undefined) throw new Error('conversation.input.left was not registered')
   const launcherProps = launcher.definition.inject()
-  launcherProps.open()
+  // New Client exposes openEditor; the pre-fix Client only had open().
+  if (typeof launcherProps.openEditor === 'function') launcherProps.openEditor()
+  else launcherProps.open()
 
   const root = createRoot(window.document.getElementById('root'))
   await act(async () => {
     root.render(React.createElement(overlay.component, { t: launcherProps.t }))
   })
+  const extraRoots = []
 
   /** @type {(route: string, init?: RequestInit) => Promise<any>} */
   const fetchJson = async (route, init) => {
@@ -227,13 +244,54 @@ export async function mountEditor(options) {
     return text === '' ? undefined : JSON.parse(text)
   }
 
+  /**
+   * Render one slot registration into its own jsdom root, for focused UI tests
+   * that do not need the full shell around it.
+   * @param {string} name - slot name.
+   * @param {string} id - registration id.
+   * @param {Record<string, any>} [overrides] - props merged over the injected props.
+   * @returns {Promise<{ container: any, unmount: () => Promise<void> }>} the mounted node.
+   */
+  const mountSlot = async (name, id, overrides = {}) => {
+    const entry = findExact(name, id)
+    if (entry === undefined) throw new Error(`${name}/${id} was not registered`)
+    const props = { ...entry.definition.inject(), ...overrides }
+    const container = window.document.createElement('div')
+    window.document.body.appendChild(container)
+    const extraRoot = createRoot(container)
+    await act(async () => {
+      extraRoot.render(React.createElement(entry.component, props))
+    })
+    const record = { root: extraRoot, container }
+    extraRoots.push(record)
+    return {
+      container,
+      unmount: async () => {
+        await act(async () => {
+          extraRoot.unmount()
+        })
+        container.remove()
+      },
+    }
+  }
+
   return {
     origin,
     window,
     document: window.document,
     act,
     fetchJson,
+    registrations,
+    React,
+    clientModule,
+    mountSlot,
     async unmount() {
+      for (const record of extraRoots.splice(0)) {
+        await act(async () => {
+          record.root.unmount()
+        })
+        record.container.remove()
+      }
       await act(async () => {
         root.unmount()
       })

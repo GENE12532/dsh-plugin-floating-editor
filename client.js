@@ -95,6 +95,26 @@ window.__ModuleLoader__.load({
       'dock.inserted': '已插入输入框',
       'dock.copied': '已复制到剪贴板，粘贴到输入框即可',
       'dock.copyFailed': '复制失败，请手动选中卡片文字',
+      'annotations.button': '批注',
+      'annotations.panelTitle': '批注',
+      'annotations.count': '{n} 条',
+      'annotations.empty': '还没有任何批注。在编辑器里选中文字后点「添加批注」。',
+      'annotations.refresh': '刷新',
+      'annotations.close': '关闭',
+      'annotations.insertCard': '插入卡片',
+      'annotations.cardAdded': '已加入输入框，可随消息发送',
+      'annotations.cardFailed': '无法加入输入框',
+      'annotations.copied': '已复制批注描述，可粘贴给模型',
+      'annotations.copyFailed': '复制失败，请手动重试',
+      'annotations.openFile': '打开文件',
+      'annotations.stale': '编辑器宿主仍是旧版本，请重启 DeepSeek Harness 后再插入批注卡（仅刷新页面不会更新宿主）',
+      'annotations.noSession': '当前没有可用会话，无法加入输入框',
+      'annotations.noteEmpty': '（无批注文字）',
+      'annotations.loadFailed': '批注加载失败：{detail}',
+      'annotations.tabLabel': '文件编辑',
+      'annotations.tabTitle': '打开文件编辑器',
+      'annotations.tabAria': '打开文件编辑器',
+      'annotations.range': 'L{start}:{sc}–L{end}:{ec}',
       'btn.back': '返回对话',
       'notes.resize': '拖动调整批注栏宽度',
       'sidebar.failed': '这个文件暂时无法用编辑器打开，已退回只读。',
@@ -179,6 +199,26 @@ window.__ModuleLoader__.load({
       'dock.inserted': 'Inserted into the composer',
       'dock.copied': 'Copied to the clipboard; paste it into the composer',
       'dock.copyFailed': 'Copy failed; select the card text manually',
+      'annotations.button': 'Annotations',
+      'annotations.panelTitle': 'Annotations',
+      'annotations.count': '{n} notes',
+      'annotations.empty': 'No annotations yet. Select text in the editor and press "Add annotation".',
+      'annotations.refresh': 'Refresh',
+      'annotations.close': 'Close',
+      'annotations.insertCard': 'Insert card',
+      'annotations.cardAdded': 'Added to the composer; send it with your message',
+      'annotations.cardFailed': 'Could not add the card to the composer',
+      'annotations.copied': 'Annotation descriptor copied; paste it to the model',
+      'annotations.copyFailed': 'Copy failed; try again',
+      'annotations.openFile': 'Open file',
+      'annotations.stale': 'The editor Host is still the old version; restart DeepSeek Harness before inserting annotation cards (a page refresh does not reload the Host)',
+      'annotations.noSession': 'No Session is available, so the card cannot be added to the composer',
+      'annotations.noteEmpty': '(no note text)',
+      'annotations.loadFailed': 'Could not load annotations: {detail}',
+      'annotations.tabLabel': 'File Editor',
+      'annotations.tabTitle': 'Open the file editor',
+      'annotations.tabAria': 'Open the file editor',
+      'annotations.range': 'L{start}:{sc}–L{end}:{ec}',
       'btn.back': 'Back to chat',
       'notes.resize': 'Drag to resize the annotations column',
       'sidebar.failed': 'This file could not be opened in the editor; showing it read-only.',
@@ -591,57 +631,399 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** How many characters of the passage head/tail the card carries. */
+    const CARD_HEAD_CHARS = 10
+    const CARD_TAIL_CHARS = 10
+
+    /** 1-based, inclusive range a person reads: `L40:1–L41:11`. */
+    function annotationRangeLabel(item, t) {
+      const startLine = Number.isInteger(item.startLine) ? item.startLine : 1
+      const startColumn = Number.isInteger(item.startColumn) ? item.startColumn : 1
+      const endLine = Number.isInteger(item.endLine) ? item.endLine : startLine
+      const endColumn = Math.max(1, (Number.isInteger(item.endColumn) ? item.endColumn : 1) - 1)
+      return t('annotations.range', {
+        start: startLine,
+        sc: startColumn,
+        end: endLine,
+        ec: endColumn,
+      })
+    }
+
     /**
-     * Labeled composer-tool-row button that opens the editor panel: a second
-     * entry point, so the editor is reachable even when the sidebar row is
-     * hidden by the shell's panel pinning or the sidebar is collapsed.
+     * The hidden descriptor carried by one annotation card. It intentionally
+     * omits the full quote: the agent gets the exact range, a short head/tail
+     * for matching, and the note, while the composer only shows a card.
+     * @param {string} target - absolute file path.
+     * @param {Record<string, any>} item - annotation view from `/notes/all`.
+     * @returns {Record<string, any>} the descriptor.
      */
-    function EditorLauncher(props) {
+    function annotationCardOf(target, item) {
+      const quote = typeof item.quote === 'string' ? item.quote : ''
+      const chars = Array.from(quote)
+      const head = chars.slice(0, CARD_HEAD_CHARS).join('')
+      const tail = chars.length > CARD_HEAD_CHARS ? chars.slice(-CARD_TAIL_CHARS).join('') : ''
+      const startLine = Number.isInteger(item.startLine) ? item.startLine : 1
+      const startColumn = Number.isInteger(item.startColumn) ? item.startColumn : 1
+      const endLine = Number.isInteger(item.endLine) ? item.endLine : startLine
+      const endColumn = Number.isInteger(item.endColumn) ? item.endColumn : startColumn + 1
+      return {
+        kind: 'dsh-annotation',
+        version: 1,
+        annotationId: typeof item.id === 'string' ? item.id : String(item.id ?? ''),
+        path: target,
+        file: baseName(target),
+        start: { line: startLine, column: startColumn },
+        end: { line: endLine, column: endColumn },
+        endInclusive: { line: endLine, column: Math.max(1, endColumn - 1) },
+        offsets: {
+          start: Number.isInteger(item.start) ? item.start : 0,
+          end: Number.isInteger(item.end) ? item.end : 0,
+        },
+        head,
+        tail,
+        note: typeof item.note === 'string' ? item.note : '',
+        anchor: typeof item.anchor === 'string' ? item.anchor : 'unknown',
+        annotationKind: item.kind === 'highlight' ? 'highlight' : 'note',
+        status: item.status === 'resolved' ? 'resolved' : 'open',
+        author: item.author === 'ai' ? 'ai' : 'user',
+      }
+    }
+
+    /** Markdown body of the hidden annotation descriptor. */
+    function annotationCardText(card) {
+      return [
+        '# DSH annotation card',
+        '',
+        '```json',
+        JSON.stringify(card, null, 2),
+        '```',
+        '',
+        `Target: ${card.path}`,
+        `Range: L${card.start.line}:${card.start.column}–L${card.endInclusive.line}:${card.endInclusive.column}`,
+        '',
+        'This card points at a passage in the target file. Read that range and use the head/tail hints to confirm the passage; the card does not repeat the full text.',
+        '',
+      ].join('\n')
+    }
+
+    /**
+     * Visible attachment name for one card. The native rail shows the file name,
+     * so it stays deliberately generic: the path and line range live only inside
+     * the descriptor, behind the card, where the model reads them.
+     */
+    function annotationCardFileName(card) {
+      const suffix = String(card.annotationId).replace(/[^a-zA-Z0-9]/g, '').slice(-4) || 'note'
+      return `批注卡-${suffix}.md`.slice(0, 120)
+    }
+
+    /** Copy text without letting a missing clipboard reject the caller. */
+    async function copyPlainText(text) {
+      try {
+        if (typeof navigator === 'undefined' || navigator.clipboard === undefined) return false
+        await navigator.clipboard.writeText(text)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    /**
+     * Composer entry: the annotation list that used to be a permanent strip.
+     * The button takes the old file-editor seat; the panel is a fixed popover
+     * anchored to it, so it never competes with the composer dock.
+     */
+    function AnnotationsLauncher(props) {
       const t = panelTranslate(props)
       useLocaleSync()
-      const [hover, setHover] = React.useState(false)
-      const open = typeof props.open === 'function' ? props.open : () => {}
-      const label = t('entry.label')
-      return h('button', {
-        type: 'button',
-        title: label,
-        'aria-label': label,
-        onClick: () => {
-          // The composer seat knows the Session; remember it so the back
-          // control can re-enter that Session exactly like the sidebar does.
-          if (typeof props.sessionId === 'string' && props.sessionId !== '') lastSessionId = props.sessionId
-          open()
+      const [open, setOpen] = React.useState(false)
+      const [files, setFiles] = React.useState([])
+      const [busy, setBusy] = React.useState(false)
+      const [message, setMessage] = React.useState('')
+      const [stale, setStale] = React.useState(false)
+      const [inserting, setInserting] = React.useState('')
+      const [panelStyle, setPanelStyle] = React.useState({ left: 12, top: 12, width: 380, visibility: 'hidden' })
+      const alive = React.useRef(true)
+      const buttonRef = React.useRef(null)
+      const panelRef = React.useRef(null)
+
+      const load = React.useCallback(async () => {
+        setBusy(true)
+        try {
+          const data = await call(`${API}/notes/all`)
+          if (!alive.current) return
+          setFiles(Array.isArray(data.files) ? data.files : [])
+          setMessage('')
+        } catch (error) {
+          if (alive.current) setMessage(translateText('annotations.loadFailed', { detail: messageOf(error) }))
+        } finally {
+          if (alive.current) setBusy(false)
+        }
+      }, [])
+
+      React.useEffect(() => {
+        alive.current = true
+        void load()
+        void hostIsStale().then((value) => {
+          if (alive.current) setStale(value)
+        })
+        return () => {
+          alive.current = false
+        }
+      }, [load])
+
+      React.useEffect(() => {
+        if (open) void load()
+      }, [open, load])
+
+      const place = React.useCallback(() => {
+        const button = buttonRef.current
+        if (button === null || typeof window === 'undefined') return
+        const rect = button.getBoundingClientRect()
+        const viewportWidth = window.innerWidth || 1024
+        const viewportHeight = window.innerHeight || 768
+        const width = Math.min(420, Math.max(280, viewportWidth - 24))
+        const height = panelRef.current?.offsetHeight || 360
+        const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12))
+        let top = rect.top - height - 8
+        if (top < 12) top = Math.min(viewportHeight - height - 12, rect.bottom + 8)
+        if (top < 12) top = 12
+        setPanelStyle({ left, top, width, visibility: 'visible' })
+      }, [])
+
+      React.useLayoutEffect(() => {
+        if (!open) return undefined
+        place()
+        const frame = window.requestAnimationFrame(place)
+        return () => window.cancelAnimationFrame(frame)
+      }, [open, files, busy, message, place])
+
+      React.useEffect(() => {
+        if (!open) return undefined
+        const onPointerDown = (event) => {
+          const target = event.target
+          if (buttonRef.current?.contains(target) === true || panelRef.current?.contains(target) === true) return
+          setOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') setOpen(false)
+        }
+        const onReposition = () => place()
+        document.addEventListener('mousedown', onPointerDown)
+        document.addEventListener('keydown', onKeyDown)
+        window.addEventListener('resize', onReposition)
+        window.addEventListener('scroll', onReposition, true)
+        return () => {
+          document.removeEventListener('mousedown', onPointerDown)
+          document.removeEventListener('keydown', onKeyDown)
+          window.removeEventListener('resize', onReposition)
+          window.removeEventListener('scroll', onReposition, true)
+        }
+      }, [open, place])
+
+      const total = files.reduce((sum, file) => sum + (Array.isArray(file.items) ? file.items.length : 0), 0)
+
+      const toggle = () => {
+        if (typeof props.sessionId === 'string' && props.sessionId !== '') lastSessionId = props.sessionId
+        setOpen((value) => !value)
+      }
+
+      const openFile = (target) => {
+        if (typeof props.sessionId === 'string' && props.sessionId !== '') lastSessionId = props.sessionId
+        if (typeof props.openEditor === 'function') props.openEditor(target)
+        setOpen(false)
+      }
+
+      const insertCard = async (target, item) => {
+        if (stale) {
+          setMessage(t('annotations.stale'))
+          return
+        }
+        const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+        if (sessionId === '') {
+          setMessage(t('annotations.noSession'))
+          return
+        }
+        const card = annotationCardOf(target, item)
+        const api = typeof props.draftApi === 'function' ? props.draftApi() : null
+        const fallback = async () => {
+          const ok = await copyPlainText(annotationCardText(card))
+          setMessage(ok ? t('annotations.copied') : t('annotations.copyFailed'))
+        }
+        if (api === null || typeof api.createDrafts !== 'function' || props.inputActions === undefined || typeof props.inputActions.addAttachments !== 'function') {
+          await fallback()
+          return
+        }
+        const FileCtor = typeof window !== 'undefined' && typeof window.File === 'function'
+          ? window.File
+          : typeof File === 'function' ? File : undefined
+        if (typeof FileCtor !== 'function') {
+          await fallback()
+          return
+        }
+        const file = new FileCtor([annotationCardText(card)], annotationCardFileName(card), { type: 'text/markdown' })
+        setInserting(`${target}#${item.id}`)
+        try {
+          const drafts = api.createDrafts(sessionId, [file])
+          const ids = (Array.isArray(drafts) ? drafts : []).map((draft) => draft.id).filter((id) => typeof id === 'string')
+          if (ids.length === 0) {
+            await fallback()
+            return
+          }
+          if (!props.inputActions.addAttachments(ids)) {
+            if (typeof api.releaseDraftAttachments === 'function') api.releaseDraftAttachments(drafts)
+            setMessage(t('annotations.cardFailed'))
+            return
+          }
+          setMessage(t('annotations.cardAdded'))
+          setOpen(false)
+        } catch {
+          setMessage(t('annotations.cardFailed'))
+        } finally {
+          setInserting('')
+        }
+      }
+
+      const head = h('div', { className: 'dsh-ann-head' },
+        h('span', { className: 'dsh-ann-title' }, t('annotations.panelTitle')),
+        h('span', { className: 'dsh-ann-count' }, t('annotations.count', { n: total })),
+        h('span', { className: 'dsh-ann-spacer' }),
+        h('button', { type: 'button', className: 'dsh-ann-link', disabled: busy, onClick: () => { void load() } }, t('annotations.refresh')),
+        h('button', { type: 'button', className: 'dsh-ann-link', onClick: () => setOpen(false), 'aria-label': t('annotations.close') }, '×'))
+
+      const rows = files.map((file) => {
+        const items = Array.isArray(file.items) ? file.items : []
+        return h('div', { key: file.path, className: 'dsh-ann-group' },
+          h('div', { className: 'dsh-ann-group-head', title: file.path }, baseName(file.path)),
+          items.map((item) => {
+            const key = `${file.path}#${item.id}`
+            return h('div', {
+              key,
+              className: 'dsh-ann-row',
+              role: 'button',
+              tabIndex: 0,
+              title: t('annotations.openFile'),
+              onClick: () => openFile(file.path),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  openFile(file.path)
+                }
+              },
+            },
+            h('div', { className: 'dsh-ann-row-head' },
+              h('span', { className: 'dsh-ann-range' }, annotationRangeLabel(item, t)),
+              h('span', { className: 'dsh-ann-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-ann-link dsh-ann-insert',
+                  disabled: stale || inserting !== '',
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    void insertCard(file.path, item)
+                  },
+                }, inserting === key ? t('state.loading') : t('annotations.insertCard')),
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-ann-link',
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    openFile(file.path)
+                  },
+                }, t('annotations.openFile')))),
+            h('div', { className: 'dsh-ann-note' }, typeof item.note === 'string' && item.note !== '' ? item.note : t('annotations.noteEmpty')))
+          }))
+      })
+
+      const body = [
+        stale ? h('div', { key: 'stale', className: 'dsh-ann-warn' }, t('annotations.stale')) : null,
+        h('div', { key: 'list', className: 'dsh-ann-list' },
+          busy && files.length === 0 ? h('div', { className: 'dsh-ann-empty' }, t('state.loading')) : null,
+          !busy && total === 0 ? h('div', { className: 'dsh-ann-empty' }, t('annotations.empty')) : null,
+          rows),
+        message === '' ? null : h('div', { key: 'message', className: 'dsh-ann-msg' }, message),
+      ]
+
+      const panel = !open ? null : h('div', {
+        ref: panelRef,
+        className: 'dsh-ann-panel',
+        role: 'dialog',
+        'aria-label': t('annotations.panelTitle'),
+        tabIndex: -1,
+        style: panelStyle,
+      }, head, body)
+
+      return h('div', { className: 'dsh-ann' },
+        h('style', { key: 'dsh-ann-style' }, ANNOTATIONS_CSS),
+        h('button', {
+          ref: buttonRef,
+          type: 'button',
+          className: 'dsh-ann-button',
+          title: t('annotations.button'),
+          'aria-label': t('annotations.button'),
+          'aria-haspopup': 'dialog',
+          'aria-expanded': open ? 'true' : 'false',
+          onClick: toggle,
         },
-        onMouseEnter: () => setHover(true),
-        onMouseLeave: () => setHover(false),
-        style: {
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          height: 30,
-          padding: '0 10px',
-          border: '1px solid var(--dsw-alias-border-l2)',
-          borderRadius: 8,
-          background: hover ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
-          color: 'var(--dsw-alias-label-secondary)',
-          fontFamily: 'inherit',
-          fontSize: 12,
-          lineHeight: 1,
-          whiteSpace: 'nowrap',
-          cursor: 'pointer',
-          flex: 'none',
+        h('svg', {
+          viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor',
+          strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
         },
-      },
-      h('svg', {
-        viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor',
-        strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-      },
-        h('path', { d: 'M2.8 2.4h6l3.6 3.6v7.6H2.8z' }),
-        h('path', { d: 'M8.6 2.4v3.8h3.8' }),
-        h('path', { d: 'M5 9.2h4.4M5 11.4h2.8' })
-      ),
-      h('span', null, label))
+          h('path', { d: 'M3.2 2.6h9.6v10.8H3.2zM5.6 5.8h5M5.6 8.2h5M5.6 10.6h3' })),
+        h('span', null, t('annotations.button')),
+        total > 0 ? h('span', { className: 'dsh-ann-badge' }, String(total)) : null),
+        panel)
     }
+
+    /** Keep one broken composer entry from taking down the whole input bar. */
+    class EntryBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      componentDidCatch(error) {
+        console.warn('dsh-file-editor: composer entry failed', error)
+      }
+
+      render() {
+        if (this.state.failed) return null
+        return this.props.children
+      }
+    }
+
+    /** Composer annotation presentation (self-contained). */
+    const ANNOTATIONS_CSS = `
+.dsh-ann { position: relative; display: inline-flex; align-items: center; flex: none; }
+.dsh-ann-button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font-family: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; flex: none; }
+.dsh-ann-button:hover, .dsh-ann-button[aria-expanded="true"] { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.dsh-ann-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--dsw-alias-state-business-primary, #2563eb); color: #fff; font-size: 10px; line-height: 1; box-sizing: border-box; }
+.dsh-ann-panel { position: fixed; z-index: 80; display: flex; flex-direction: column; box-sizing: border-box; max-height: min(62vh, 460px); overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1)); box-shadow: 0 12px 40px rgba(15, 23, 42, 0.18); color: var(--dsw-alias-label-primary); }
+.dsh-ann-head { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 10px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dsh-ann-title { font-size: 13px; font-weight: 600; }
+.dsh-ann-count { color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.dsh-ann-spacer { flex: 1 1 auto; }
+.dsh-ann-link { height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: var(--dsw-alias-label-tertiary); font-family: inherit; font-size: 11px; cursor: pointer; }
+.dsh-ann-link:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.dsh-ann-link:disabled { opacity: .5; cursor: default; }
+.dsh-ann-warn { flex: none; margin: 8px 10px 0; padding: 7px 8px; border-radius: 7px; background: rgba(180, 83, 9, .10); color: #b45309; font-size: 11px; line-height: 1.45; }
+.dsh-ann-list { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 8px; overflow: auto; }
+.dsh-ann-group { display: flex; flex-direction: column; gap: 5px; }
+.dsh-ann-group-head { padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
+.dsh-ann-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 9px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); cursor: pointer; }
+.dsh-ann-row:hover { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); }
+.dsh-ann-row:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #2563eb); outline-offset: 1px; }
+.dsh-ann-row-head { display: flex; align-items: center; gap: 6px; }
+.dsh-ann-range { flex: 1 1 auto; min-width: 0; color: #1d4ed8; font-family: Consolas, var(--dsw-font-family-mono, monospace); font-size: 10.5px; white-space: nowrap; }
+.dsh-ann-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.dsh-ann-insert { color: #1d4ed8; font-weight: 600; }
+.dsh-ann-note { color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dsh-ann-empty { padding: 12px 4px; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 1.5; }
+.dsh-ann-msg { flex: none; padding: 7px 10px; border-top: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 1.45; }
+`
 
     /**
      * Shared compact toolbar button used by the right Sidebar's seats, so the
@@ -1093,165 +1475,74 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Best-effort insertion into the composer through the input action face the
-     * conversation slots pass down. Each candidate is probed because the face is
-     * not documented for plugins; a failure falls back to the clipboard.
-     * @param {unknown} actions - the slot's `inputActions`.
-     * @param {string} text - text to insert.
-     * @returns {boolean} whether an action accepted it.
+     * Concave right edge of the vertical file-editor tab. The middle control
+     * point sits 8px left of the top/bottom edge, so the edge bows inward while
+     * leaving the 12px label comfortably inside the shape.
      */
-    function insertIntoComposer(actions, text) {
-      if (actions === null || typeof actions !== 'object') return false
-      for (const name of ['insertText', 'insert', 'appendText', 'append', 'setText', 'setValue', 'updateComposer']) {
-        const method = actions[name]
-        if (typeof method !== 'function') continue
-        try {
-          method.call(actions, text)
-          return true
-        } catch {
-          // Try the next candidate name.
-        }
-      }
-      return false
-    }
-
-    /** One annotation as the composer-side snippet the agent reads best. */
-    function annotationSnippet(target, item) {
-      const lines = item.startLine === item.endLine ? `L${item.startLine}` : `L${item.startLine}-${item.endLine}`
-      const noteText = item.note === '' ? '' : `\n批注：${item.note}`
-      return `@"${target}" ${lines}\n> ${item.quote}${noteText}`
-    }
+    const TAB_PATH = 'M1 1 H38 Q30 75 38 149 H1 Z'
 
     /**
-     * Annotation strip in the composer area: every annotation of the workspace,
-     * with its passage and note, ready to drag into the composer or to insert
-     * with one click, so the agent receives the exact content plus the note.
+     * The old annotation-strip seat, now a vertical bookmark attached to the
+     * composer's left edge. It opens the floating editor; the annotation entry
+     * lives in the composer tool row instead.
      */
-    function AnnotationsDock(props) {
+    function FileEditorTab(props) {
       const t = panelTranslate(props)
       useLocaleSync()
-      const [open, setOpen] = React.useState(false)
-      const [files, setFiles] = React.useState([])
-      const [busy, setBusy] = React.useState(false)
-      const [message, setMessage] = React.useState('')
-      const alive = React.useRef(true)
-      React.useEffect(() => () => {
-        alive.current = false
-      }, [])
-
-      const load = async () => {
-        setBusy(true)
-        try {
-          const data = await call(`${API}/notes/all`)
-          if (!alive.current) return
-          setFiles(Array.isArray(data.files) ? data.files : [])
-          setMessage('')
-        } catch (error) {
-          if (alive.current) setMessage(messageOf(error))
-        } finally {
-          if (alive.current) setBusy(false)
-        }
+      const [hover, setHover] = React.useState(false)
+      const label = t('annotations.tabLabel')
+      const open = () => {
+        if (typeof props.sessionId === 'string' && props.sessionId !== '') lastSessionId = props.sessionId
+        if (typeof props.openEditor === 'function') props.openEditor(undefined)
       }
-
-      React.useEffect(() => {
-        if (open) void load()
-      }, [open])
-
-      const total = files.reduce((sum, file) => sum + file.items.length, 0)
-
-      const send = async (target, item) => {
-        const snippet = annotationSnippet(target, item)
-        if (insertIntoComposer(props.inputActions, snippet)) {
-          setMessage(t('dock.inserted'))
-          return
-        }
-        try {
-          await navigator.clipboard.writeText(snippet)
-          setMessage(t('dock.copied'))
-        } catch {
-          setMessage(t('dock.copyFailed'))
-        }
-      }
-
-      const bar = h('div', { className: 'dsh-ad-bar' },
+      return h('div', { className: 'dsh-fe-tab-seat' },
+        h('style', { key: 'dsh-fe-tab-style' }, TAB_CSS),
         h('button', {
           type: 'button',
-          className: 'dsh-ad-toggle',
-          'aria-expanded': open ? 'true' : 'false',
-          onClick: () => setOpen(!open),
+          className: 'dsh-fe-tab',
+          title: t('annotations.tabTitle'),
+          'aria-label': t('annotations.tabAria'),
+          onClick: open,
+          onMouseEnter: () => setHover(true),
+          onMouseLeave: () => setHover(false),
         },
         h('svg', {
-          viewBox: '0 0 16 16', width: 13, height: 13, fill: 'none', stroke: 'currentColor',
-          strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-        }, h('path', { d: 'M3.2 2.6h9.6v10.8H3.2zM5.6 5.8h5M5.6 8.2h5M5.6 10.6h3' })),
-        h('span', null, `${t('notes.title')}${open && total > 0 ? ` ${total}` : ''}`)),
-        open ? h('button', { type: 'button', className: 'dsh-ad-link', disabled: busy, onClick: () => { void load() } }, t('btn.refresh')) : null,
-        message === '' ? null : h('span', { className: 'dsh-ad-msg' }, message))
-
-      const body = !open ? null : h('div', { className: 'dsh-ad-list' },
-        busy && files.length === 0 ? h('div', { className: 'dsh-ad-empty' }, t('state.loading')) : null,
-        !busy && total === 0 ? h('div', { className: 'dsh-ad-empty' }, t('dock.empty')) : null,
-        files.map((file) => file.items.map((item) => h('div', {
-          key: `${file.path}#${item.id}`,
-          className: 'dsh-ad-card',
-          draggable: true,
-          title: t('notes.dragHint'),
-          onDragStart: (event) => {
-            const data = event.dataTransfer
-            if (data === null) return
-            const snippet = annotationSnippet(file.path, item)
-            data.setData('text/plain', snippet)
-            data.setData('text/uri-list', snippet)
-            data.effectAllowed = 'copy'
-          },
+          className: 'dsh-fe-tab-svg',
+          viewBox: '0 0 40 150',
+          width: 40,
+          height: 150,
+          'aria-hidden': true,
         },
-        h('div', { className: 'dsh-ad-head' },
-          h('span', { className: 'dsh-ad-file', title: file.path }, `${baseName(file.path)} · ${item.startLine === item.endLine ? `L${item.startLine}` : `L${item.startLine}-${item.endLine}`}`),
-          h('span', { className: 'dsh-ad-actions' },
-            h('button', { type: 'button', className: 'dsh-ad-link', onClick: () => { void send(file.path, item) } }, t('dock.insert')),
-            h('button', { type: 'button', className: 'dsh-ad-link', onClick: () => { void send(file.path, item) } }, t('dock.copy')),
-            h('button', {
-              type: 'button',
-              className: 'dsh-ad-link',
-              title: t('btn.remove'),
-              onClick: () => {
-                void (async () => {
-                  try {
-                    await call(`${API}/notes?path=${encodeURIComponent(file.path)}&id=${encodeURIComponent(item.id)}`, { method: 'DELETE' })
-                    await load()
-                  } catch (error) {
-                    setMessage(messageOf(error))
-                  }
-                })()
-              },
-            }, '×'))),
-        h('div', { className: 'dsh-ad-quote' }, item.quote),
-        item.note === '' ? null : h('div', { className: 'dsh-ad-note' }, item.note)))))
-
-      return h('div', { className: 'dsh-ad' },
-        h('style', { key: 'dsh-ad-style' }, DOCK_CSS),
-        bar,
-        body)
+        h('defs', null,
+          h('pattern', {
+            id: 'dsh-fe-tab-stripes',
+            width: 6,
+            height: 6,
+            patternUnits: 'userSpaceOnUse',
+            patternTransform: 'rotate(45)',
+          },
+          h('rect', { width: 6, height: 6, fill: '#dbeafe' }),
+          h('rect', { width: 2.2, height: 6, fill: '#1d4ed8' }))),
+        h('path', {
+          d: TAB_PATH,
+          fill: hover ? '#dbeafe' : '#e8f1ff',
+          stroke: 'url(#dsh-fe-tab-stripes)',
+          strokeWidth: 2.5,
+          strokeLinejoin: 'round',
+          vectorEffect: 'non-scaling-stroke',
+        })),
+        h('span', { className: 'dsh-fe-tab-label' }, label))
+      )
     }
 
-    /** Composer annotation strip styles (self-contained). */
-    const DOCK_CSS = `
-.dsh-ad { display: flex; flex-direction: column; gap: 4px; margin: 0 0 6px; }
-.dsh-ad-bar { display: flex; align-items: center; gap: 8px; }
-.dsh-ad-toggle { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-family: inherit; font-size: 11.5px; cursor: pointer; }
-.dsh-ad-toggle:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
-.dsh-ad-link { height: 20px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: var(--dsw-alias-label-tertiary); font-family: inherit; font-size: 11px; cursor: pointer; }
-.dsh-ad-link:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
-.dsh-ad-msg { color: var(--dsw-alias-label-tertiary); font-size: 11px; }
-.dsh-ad-list { display: flex; flex-direction: column; gap: 5px; max-height: 34vh; overflow: auto; padding: 2px; }
-.dsh-ad-empty { padding: 8px 4px; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
-.dsh-ad-card { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-layer-1); cursor: grab; }
-.dsh-ad-card:hover { border-color: var(--dsw-alias-border-l2); }
-.dsh-ad-head { display: flex; align-items: center; gap: 6px; }
-.dsh-ad-file { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
-.dsh-ad-actions { display: flex; gap: 3px; flex: none; }
-.dsh-ad-quote { color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 2.9em; overflow: hidden; }
-.dsh-ad-note { color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    /** Composer file-editor bookmark styles (self-contained). */
+    const TAB_CSS = `
+.dsh-fe-tab-seat { position: relative; width: 0; height: 0; flex: none; }
+.dsh-fe-tab { position: absolute; left: 0; bottom: -6px; display: block; width: 40px; height: 150px; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 6; }
+.dsh-fe-tab:focus-visible { outline: none; }
+.dsh-fe-tab:focus-visible .dsh-fe-tab-svg { filter: drop-shadow(0 0 3px rgba(37, 99, 235, .7)); }
+.dsh-fe-tab-svg { display: block; overflow: visible; }
+.dsh-fe-tab-label { position: absolute; left: 0; top: 0; width: 40px; height: 150px; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 1px; color: #1d4ed8; font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1; pointer-events: none; }
 `
 
     /**
@@ -2289,19 +2580,21 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           openOverlay(target)
         }
 
-        // A second, always-reachable entry point in the composer tool row: the
-        // sidebar row can be hidden by the shell's panel pinning, and the user
-        // should never have to guess where the editor lives.
+        // The composer tool row's old file-editor seat now belongs to the
+        // annotation entry: the list is no longer a permanent strip above the
+        // composer, but a popover opened from the place people already look.
         ctx.effect(() => ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
           name: 'conversation.input.left',
-          id: 'file-editor-launcher',
+          id: 'file-editor-annotations',
           order: 40,
-          label: () => bound('entry.label'),
+          label: () => bound('annotations.button'),
           inject: () => ({
             t: bound,
             open: () => openEditor(undefined),
+            openEditor: (target) => openEditor(target),
+            draftApi: () => ctx.get('conversation'),
           }),
-        }, EditorLauncher)), 'dsh-file-editor: composer launcher')
+        }, (props) => h(EntryBoundary, null, h(AnnotationsLauncher, props)))), 'dsh-file-editor: composer annotation entry')
 
         // Right Sidebar integration: the shell's own workspace file browser
         // (the Files tab) and the read-only document preview both lead into the
@@ -2328,16 +2621,19 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           }),
         }, EditFileAction)), 'dsh-file-editor: right document action')
 
-        // The annotation strip above the composer: the whole workspace's
-        // annotations, each one draggable into the composer or insertable with
-        // one click, so the agent receives the passage together with the note.
+        // The old annotation-strip seat now holds the file editor's vertical
+        // bookmark: one visual tab attached to the composer's left edge, so the
+        // editor stays reachable without a permanent row of cards.
         ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
           name: 'conversation.input.dock',
-          id: 'file-editor-notes',
+          id: 'file-editor-tab',
           order: 40,
-          label: () => bound('notes.title'),
-          inject: () => ({ t: bound }),
-        }, AnnotationsDock)), 'dsh-file-editor: composer annotation strip')
+          label: () => bound('annotations.tabLabel'),
+          inject: () => ({
+            t: bound,
+            openEditor: (target) => openEditor(target),
+          }),
+        }, (props) => h(EntryBoundary, null, h(FileEditorTab, props)))), 'dsh-file-editor: composer file-editor tab')
 
         // Sidebar-foot action beside Settings: never hidden by the shell's
         // panel pinning, which can hide the navigation row.
@@ -2353,6 +2649,15 @@ html[data-theme='dark'] .dsh-fl-panel .dsh-fe-btn { background-color: #17181c; }
           translate = null
           localeListeners.clear()
         }, 'dsh-file-editor: detach')
+      },
+      __test: {
+        annotationCardOf,
+        annotationCardText,
+        annotationCardFileName,
+        annotationRangeLabel,
+        TAB_PATH,
+        CARD_HEAD_CHARS,
+        CARD_TAIL_CHARS,
       },
     }
   },

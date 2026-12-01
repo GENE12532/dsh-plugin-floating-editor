@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Roll the plugin back to the checkpoint recorded before the annotation
- * anchoring fix.
+ * Roll the plugin back to the checkpoint recorded before the composer UI
+ * polish (annotation entry, file-editor bookmark, annotation cards).
  *
  * The plugin is loaded from this working directory by the DSH profile
  * (`link:` dependency), so restoring the files here and refreshing the Web page
@@ -20,8 +20,8 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 
-/** The revision to fall back to, created before the fix. */
-const DEFAULT_TAG = 'checkpoint/pre-annotation-fix'
+/** The revision to fall back to, created before the composer UI polish. */
+const DEFAULT_TAG = 'checkpoint/pre-ui-polish'
 
 /** Files that make up the running plugin. */
 const FILES = ['index.js', 'annotations.js', 'client.js', 'package.json']
